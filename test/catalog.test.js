@@ -143,3 +143,14 @@ test('label alignment skips repeated marker numbers and keeps text that would fa
   assert.equal(alignLabels('Select <1>Count</1>.', 'Wähle <1>Anzahl</1>.', translations), 'Wähle <1>Anzahl</1>.');
   assert.equal(alignLabels('Select <1>Go</1>.', 'Wähle <1>Weiter</1>.', translations), 'Wähle <1>Los</1>.');
 });
+
+test('an exact label replaces older copy even when the old translation contains the term', async () => {
+  const files = await project(entries('Create a review', 'Review', '  Open  '), {
+    es: {'Create a review': 'Crear una revisión nueva', Review: 'revisión', '  Open  ': '  Abrir  '},
+  });
+  const glossaries = {es: {'=Create a review': 'Crear una revisión', '=Review': 'Revisión', '=Open': 'Abrir'}};
+  const provider = {async translate() { assert.fail('Exact labels need no inference'); }};
+  const result = await translateCatalog({source: files.source, locales: ['es'], output: files.output, provider, glossaries});
+  assert.deepEqual(await files.read('es'), {'Create a review': 'Crear una revisión', Review: 'Revisión', '  Open  ': '  Abrir  '});
+  assert.equal(result.locales[0].reused, 1);
+});
