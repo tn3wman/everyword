@@ -145,13 +145,15 @@ test('label alignment skips repeated marker numbers and keeps text that would fa
 });
 
 test('an exact glossary correction replaces a longer or differently cased cached translation', async () => {
-  const files = await project(entries('Go', ' Save ', 'Select <0>Go</0>'), {
-    es: {Go: 'Ir ahora', ' Save ': ' guardar ', 'Select <0>Go</0>': 'Selecciona <0>Ir ahora</0>'},
+  const files = await project(entries('Go', ' Save ', '  Open  ', 'Select <0>Go</0>'), {
+    es: {Go: 'Ir ahora', ' Save ': ' guardar ', '  Open  ': '  Abrir  ', 'Select <0>Go</0>': 'Selecciona <0>Ir ahora</0>'},
   });
   const provider = {async translate() { assert.fail('no model call needed'); }};
   const options = {source: files.source, locales: ['es'], output: files.output, provider,
-    glossaries: {es: {'=Go': 'Ir', '=Save': 'Guardar'}}};
-  assert.equal((await translateCatalog(options)).ready, true);
-  assert.deepEqual(await files.read('es'), {Go: 'Ir', ' Save ': ' Guardar ', 'Select <0>Go</0>': 'Selecciona <0>Ir</0>'});
-  assert.equal((await translateCatalog(options)).locales[0].reused, 3);
+    glossaries: {es: {'=Go': 'Ir', '=Save': 'Guardar', '=Open': 'Abrir'}}};
+  const result = await translateCatalog(options);
+  assert.equal(result.ready, true);
+  assert.equal(result.locales[0].reused, 2); // Open and the instruction, whose label is aligned on save.
+  assert.deepEqual(await files.read('es'), {Go: 'Ir', ' Save ': ' Guardar ', '  Open  ': '  Abrir  ', 'Select <0>Go</0>': 'Selecciona <0>Ir</0>'});
+  assert.equal((await translateCatalog(options)).locales[0].reused, 4);
 });
