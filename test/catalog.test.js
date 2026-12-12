@@ -143,3 +143,15 @@ test('label alignment skips repeated marker numbers and keeps text that would fa
   assert.equal(alignLabels('Select <1>Count</1>.', 'Wähle <1>Anzahl</1>.', translations), 'Wähle <1>Anzahl</1>.');
   assert.equal(alignLabels('Select <1>Go</1>.', 'Wähle <1>Weiter</1>.', translations), 'Wähle <1>Los</1>.');
 });
+
+test('an exact glossary correction replaces a longer or differently cased cached translation', async () => {
+  const files = await project(entries('Go', ' Save ', 'Select <0>Go</0>'), {
+    es: {Go: 'Ir ahora', ' Save ': ' guardar ', 'Select <0>Go</0>': 'Selecciona <0>Ir ahora</0>'},
+  });
+  const provider = {async translate() { assert.fail('no model call needed'); }};
+  const options = {source: files.source, locales: ['es'], output: files.output, provider,
+    glossaries: {es: {'=Go': 'Ir', '=Save': 'Guardar'}}};
+  assert.equal((await translateCatalog(options)).ready, true);
+  assert.deepEqual(await files.read('es'), {Go: 'Ir', ' Save ': ' Guardar ', 'Select <0>Go</0>': 'Selecciona <0>Ir</0>'});
+  assert.equal((await translateCatalog(options)).locales[0].reused, 3);
+});
