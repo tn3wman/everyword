@@ -144,13 +144,16 @@ test('label alignment skips repeated marker numbers and keeps text that would fa
   assert.equal(alignLabels('Select <1>Go</1>.', 'Wähle <1>Weiter</1>.', translations), 'Wähle <1>Los</1>.');
 });
 
-test('an exact label replaces older copy even when the old translation contains the term', async () => {
-  const files = await project(entries('Create a review', 'Review', '  Open  '), {
-    es: {'Create a review': 'Crear una revisión nueva', Review: 'revisión', '  Open  ': '  Abrir  '},
+test('an exact glossary correction replaces a longer or differently cased cached translation', async () => {
+  const files = await project(entries('Go', ' Save ', '  Open  ', 'Select <0>Go</0>'), {
+    es: {Go: 'Ir ahora', ' Save ': ' guardar ', '  Open  ': '  Abrir  ', 'Select <0>Go</0>': 'Selecciona <0>Ir ahora</0>'},
   });
-  const glossaries = {es: {'=Create a review': 'Crear una revisión', '=Review': 'Revisión', '=Open': 'Abrir'}};
-  const provider = {async translate() { assert.fail('Exact labels need no inference'); }};
-  const result = await translateCatalog({source: files.source, locales: ['es'], output: files.output, provider, glossaries});
-  assert.deepEqual(await files.read('es'), {'Create a review': 'Crear una revisión', Review: 'Revisión', '  Open  ': '  Abrir  '});
-  assert.equal(result.locales[0].reused, 1);
+  const provider = {async translate() { assert.fail('no model call needed'); }};
+  const options = {source: files.source, locales: ['es'], output: files.output, provider,
+    glossaries: {es: {'=Go': 'Ir', '=Save': 'Guardar', '=Open': 'Abrir'}}};
+  const result = await translateCatalog(options);
+  assert.equal(result.ready, true);
+  assert.equal(result.locales[0].reused, 2); // Open and the instruction, whose label is aligned on save.
+  assert.deepEqual(await files.read('es'), {Go: 'Ir', ' Save ': ' Guardar ', '  Open  ': '  Abrir  ', 'Select <0>Go</0>': 'Selecciona <0>Ir</0>'});
+  assert.equal((await translateCatalog(options)).locales[0].reused, 4);
 });

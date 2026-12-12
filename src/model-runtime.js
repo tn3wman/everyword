@@ -96,14 +96,14 @@ export function modelRuntime({baseURL}={}){
       if(!['127.0.0.1','localhost','[::1]'].includes(endpoint.hostname)||!['http:','https:'].includes(endpoint.protocol)||endpoint.username||endpoint.password)throw new TypeError('Use a loopback local model URL.');
       for(let attempt=0;attempt<240;attempt++){
         controller.signal.throwIfAborted();
-        if(child&&(child.exitCode!==null||child.signalCode!==null))throw new Error('The local model could not start. Check llama-server compatibility with Hy-MT2.');
+        if(child&&(child.exitCode!==null||child.signalCode!==null))throw Object.assign(new Error('llama-server exited before loading Hy-MT2. Check available memory and compatibility, or use --local-url with a running server.'),{userFacing:true});
         try{
           const response=await fetch(new URL('/health',endpoint),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(1000)])});
           if(response.ok){ready=true;loading=null;return url;}
         }catch{}
         await delay(250,undefined,{signal:controller.signal});
       }
-      throw new Error('The local model did not become ready. Retry the service.');
+      throw Object.assign(new Error('The local model did not become ready. Check the llama-server health endpoint and retry.'),{userFacing:true});
     })().catch(error=>{loading=null;child?.kill();startPromise=undefined;if(!baseURL)url=undefined;throw error;});
     return startPromise;
   }
