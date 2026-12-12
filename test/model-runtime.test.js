@@ -36,3 +36,31 @@ test('runtime rejects nonlocal or credential-bearing endpoints before making req
     await assert.rejects(runtime.start(),/loopback/);runtime.close();
   }
 });
+
+test('catalog callers see why an installed local runner failed to start', async t=>{
+  const root=await mkdtemp(join(tmpdir(),'everyword-start-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const binary=join(root,'llama-server');
+  await writeFile(binary,'#!/bin/sh\n[ "$1" = "--version" ] || exit 1\n');
+  await chmod(binary,0o755);
+  const {mkdir,truncate}=await import('node:fs/promises');
+  const {QUALITY_MODEL}=await import('../src/model-runtime.js');
+  const directory=join(root,'models/hy-mt2-7b-q8');
+  await mkdir(directory,{recursive:true});
+  const file=join(directory,'model.gguf');
+  await writeFile(file,'');
+  await truncate(file,QUALITY_MODEL.size);
+  const child=spawnSync(process.execPath,['--input-type=module','-e',`
+    import {createEngine} from './src/core.js';
+    import {localQualityProvider} from './src/local-quality.js';
+    const provider=localQualityProvider();
+    try {
+      const result=await createEngine({provider}).translate([{id:'a',source:'Save'}],{locale:'fr'});
+      console.log(JSON.stringify(result[0]));
+    } finally {provider.close();}
+  `],{encoding:'utf8',env:{...process.env,EVERYWORD_LLAMA_SERVER:binary,EVERYWORD_CACHE_DIR:root}});
+  assert.equal(child.status,0,child.stderr);
+  const result=JSON.parse(child.stdout);
+  assert.equal(result.status,'error');
+  assert.match(result.reason,/llama-server/);
+});

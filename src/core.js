@@ -192,7 +192,10 @@ export function validateTranslation(source, text, {glossary = {}, preserveNumber
   if (!balancedMarkers(text)) return 'The translation misplaced a numbered rich-text marker.';
   if (preserveNumbers && !sameNumbers(source, text, {sourceLocale})) return 'The translation changed a numeric value.';
   for (const [term, replacement] of Object.entries(glossary)) {
-    if (termApplies(source, term) && !hasTerm(text, replacement, {ignoreCase: true})) return `The translation did not preserve the glossary term "${term}".`;
+    if (!termApplies(source, term)) continue;
+    // A cached label must match the exact correction, including its case. A term in prose may inflect in case.
+    const matches = term.startsWith('=') ? text.trim() === replacement.trim() : hasTerm(text, replacement, {ignoreCase: true});
+    if (!matches) return `The translation did not preserve the glossary term "${term}".`;
   }
   return null;
 }
