@@ -310,6 +310,7 @@ test('counters, clock times and quarters written the way a language writes them 
     ['A fixed price per round, and zero hidden fees.', '修正1回ごとの固定料金で、隠れた費用は一切ありません。'],
     ['First and foremost, a single workspace.', '何よりもまず、1つのワークスペース。'],
     ['A fixed price per round. Over five thousand teams use it.', '1回ごとの固定料金。数千のチームが利用しています。'],
+    ['Take one a day.', '1日1回'], ['the Q3 report, version 3', 'der Q3-Bericht, Version 3'],
     ['A five-minute call', 'Ein 5-minütiger Anruf'], ['A second follow-up', '2回目のフォローアップ'],
   ]) assert.equal(same(source, text), true, text);
   for (const [source, text] of [
@@ -322,6 +323,9 @@ test('counters, clock times and quarters written the way a language writes them 
     ['twenty-one pages, each with a note', '20ページ、それぞれにメモ付き'],
     ['twenty-one pages, each with a note', '1ページ、それぞれにメモ付き'],
     ['1:02:03 pm', '1:14:03'], ['Costs $3 pm', 'Kostet 15 €'], ['If I pay $12 am I covered?', 'Wenn ich 0 € zahle?'],
+    ['Wait one and a half hours.', 'Warte 1 Stunde.'], ['Two and a half days', '2日'], ['One and a half million users', '1 Nutzer'],
+    ['Wait half an hour.', '1時間待つ。'], ['Takes half a minute', '1分かかります'],
+    ['the Q3 report, version 3', 'der Q3-Bericht'], ['Q2 launch with 2 tiers', 'Q2-Start mit Tarifen'],
     ['1:00:30 pm', '13:30'], ['12:00:45 am', '00:45'], ['25pm wavelength', '13pm Wellenlänge'], ['v4pm build', 'v16 Build'], ['Lunch at 12pm', 'Mittag um 0 Uhr'],
     ['Add a third layer.', '3層を追加する'], ['An eighth of a teaspoon', '小さじ8杯'],
     ['A hundred peaks above 8,000 meters', '海拔8,000米以上的1座山峰'], ['A half hour', '1時間'],
