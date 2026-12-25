@@ -189,7 +189,7 @@ function matchFinalStop(source, text) {
 
 // Whether the phrase occurs, except inside a longer Latin word: Spanish "a clientes" is not "a client".
 // Other scripts attach particles without a space (Korean "Printed Canyon의"), so those still count.
-const LATIN_WORD = /[\p{sc=Latin}\p{M}\p{N}_]/u;
+const LATIN_WORD = /[\p{sc=Latin}\p{N}_]/u;
 function hasPhrase(text, phrase) {
   for (let at = text.indexOf(phrase); at >= 0; at = text.indexOf(phrase, at + 1)) {
     if (!LATIN_WORD.test(text[at - 1] ?? '') && !LATIN_WORD.test(text[at + phrase.length] ?? '')) return true;
@@ -201,10 +201,12 @@ function hasPhrase(text, phrase) {
 // must not appear in the translation.
 function contextEcho(chunk, text) {
   if (!humanContext(chunk.context)) return false;
-  const words = chunk.context.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? [];
+  // Composed letters, so an accent stays part of its Latin letter.
+  const [context, source, translation] = [chunk.context, chunk.source, text].map(value => value.normalize('NFC'));
+  const words = context.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’-]*/gu) ?? [];
   for (let index = 1; index < words.length; index++) {
     const pair = `${words[index - 1]} ${words[index]}`;
-    if (hasPhrase(text, pair) && !hasPhrase(chunk.source, pair)) return true;
+    if (hasPhrase(translation, pair) && !hasPhrase(source, pair)) return true;
   }
   return false;
 }
