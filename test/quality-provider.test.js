@@ -46,7 +46,7 @@ test('sends one plain-text source with native language names, context, glossary,
   assert.equal(sourceFromPrompt(prompt), 'Open {filename}');
   assert.deepEqual(result, [{id: 'menu', text: 'Abrir {filename}', reviewed: false}]);
   assert.match(provider.cacheKey(), /quality-plain-v\d+/);
-  assert.match(provider.cacheKey(), /ab8472660ac61fac25f1af43fac2599d52a8a775/);
+  assert.notEqual(provider.cacheKey(), qualityProvider({baseURL: 'http://127.0.0.1:41234/v1', modelRevision: 'other'}).cacheKey());
   assert.doesNotMatch(provider.cacheKey(), /41234/);
 });
 
@@ -485,3 +485,23 @@ test('a discouraged word is retried away when possible and kept when the model i
   assert.equal(numberless.status, 'rejected');
 });
 
+test('approved translations of similar text reach the model as examples', async () => {
+  let prompt;
+  const provider = qualityProvider({baseURL: 'http://127.0.0.1:8080/v1', fetch: async (_url, options) => { prompt = JSON.parse(options.body).messages[0].content; return response('Copiar el correo'); }});
+  const references = [{source: 'Copy the letter', text: 'Copiar la carta'}];
+  await provider.translate(request([{id: 'a', source: 'Copy the email', references}]));
+  assert.doesNotMatch(prompt, /Copiar la carta/, 'a short label gets no examples');
+  await provider.translate(request([{id: 'a', source: 'Copy the email that goes with it', references}]));
+  assert.match(prompt, /approved translations of similar text/);
+  assert.match(prompt, /"Copy the letter" translates to "Copiar la carta"/);
+});
+
+test('retries a field left in the source language, and keeps one that reads the same in both', async () => {
+  const replies = ['Factura [number]', 'Factura [número]'];
+  const provider = qualityProvider({baseURL: 'http://127.0.0.1:8080/v1', fetch: async () => response(replies.length > 1 ? replies.shift() : replies[0])});
+  const [fixed] = await provider.translate(request([{id: 'a', source: 'Invoice [number]'}]));
+  assert.equal(fixed.text, 'Factura [número]');
+  const same = qualityProvider({baseURL: 'http://127.0.0.1:8080/v1', fetch: async () => response('Le [date]')});
+  const [kept] = await same.translate(request([{id: 'a', source: 'On [date]'}], {targetLocale: 'fr'}));
+  assert.equal(kept.text, 'Le [date]');
+});

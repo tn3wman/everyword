@@ -157,3 +157,17 @@ test('an exact glossary correction replaces a longer or differently cased cached
   assert.deepEqual(await files.read('es'), {Go: 'Ir', ' Save ': ' Guardar ', '  Open  ': '  Abrir  ', 'Select <0>Go</0>': 'Selecciona <0>Ir</0>'});
   assert.equal((await translateCatalog(options)).locales[0].reused, 4);
 });
+
+test('new messages come with the most similar kept translations as examples', async () => {
+  const files = await project(entries('Open the invoice template', 'Copy the invoice email', 'Close', 'Copy the invoice email template'),
+    {es: {'Open the invoice template': 'Abrir la plantilla de factura', 'Copy the invoice email': 'Copiar el correo de factura', Close: 'Cerrar'}});
+  let segments;
+  const provider = {async translate(request) { segments = request.segments; return segments.map(({id}) => ({id, text: 'Copiar la plantilla de correo de factura'})); }};
+  await translateCatalog({source: files.source, locales: ['es'], output: files.output, provider});
+  assert.deepEqual(segments[0].references[0], {source: 'Copy the invoice email', text: 'Copiar el correo de factura'});
+  assert.ok(!segments[0].references.some(({source}) => source === 'Close'));
+  // A file of approved translations replaces the kept ones as examples.
+  await writeFile(join(files.directory, 'approved-fr.json'), JSON.stringify({'Copy the invoice email': 'Copier l’e-mail de facture'}));
+  await translateCatalog({source: files.source, locales: ['fr'], output: files.output, provider, examples: locale => join(files.directory, `approved-${locale}.json`)});
+  assert.deepEqual(segments.find(({source}) => source === 'Copy the invoice email template').references, [{source: 'Copy the invoice email', text: 'Copier l’e-mail de facture'}]);
+});

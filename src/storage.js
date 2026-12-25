@@ -1,11 +1,10 @@
 import {resolve} from 'node:path';
-import {homedir} from 'node:os';
 import {stat} from 'node:fs/promises';
 import {diskCache} from './disk-cache.js';
 import {browserCache} from './cache.js';
 import {postgresCache} from './postgres-cache.js';
 import {readProjectConfig,validateProjectConfig} from './project.js';
-import {llamaExecutable,QUALITY_MODEL} from './model-runtime.js';
+import {llamaExecutable,modelPath,qualityModel} from './model-runtime.js';
 
 export async function openProjectStorage(config,{directory='.',migrate=false,readOnly=false,pool}={}){
   validateProjectConfig(config);
@@ -47,8 +46,8 @@ export async function doctorProject(directory='.'){
   finally{await opened?.close();}
   try{llamaExecutable();checks.push({name:'runtime',ok:true,message:'llama-server is available.'});}
   catch{checks.push({name:'runtime',ok:false,message:'Install llama-server or connect an existing local runner with --local-url.'});}
-  const path=resolve(process.env.EVERYWORD_CACHE_DIR??resolve(homedir(),'.cache/everyword'),'models/hy-mt2-7b-q8/model.gguf');
-  const available=(await stat(path).catch(()=>null))?.size===QUALITY_MODEL.size;
-  checks.push({name:'model',ok:available,message:available?QUALITY_MODEL.name:'Run npm run setup to download the local translation model.'});
+  const model=qualityModel();
+  const available=(await stat(modelPath(model)).catch(()=>null))?.size===model.size;
+  checks.push({name:'model',ok:available,message:available?model.name:'Run npm run setup to download the local translation model.'});
   return {ready:checks.every(check=>check.ok),adapter:config.adapter,checks};
 }

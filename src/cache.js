@@ -45,7 +45,7 @@ export function cachedProvider(provider,{storage=browserCache({storage:null}),ve
       const glossary=Object.entries(request.glossary??{}).sort(([a],[b])=>a.localeCompare(b));
       const policy={glossary:request.glossary??{},preserveNumbers:request.preserveNumbers??true,sourceLocale:request.sourceLocale,avoid:request.avoid??[]};
       const prefix=[namespace,canonicalLocale(request.sourceLocale),canonicalLocale(request.targetLocale),glossary,policy.preserveNumbers,...(request.style?[request.style]:[]),...(request.avoid?.length?[request.avoid]:[]),...(request.discourage?.length?[{discourage:request.discourage}]:[])];
-      const prepared=request.segments.map(segment=>({segment,key:JSON.stringify([...prefix,segment.source,segment.context??'',segment.kind??'text'])}));
+      const prepared=request.segments.map(segment=>({segment,key:JSON.stringify([...prefix,segment.source,segment.context??'',segment.kind??'text',...(segment.references?.length?[segment.references]:[])])}));
       const results=new Map(),missing=[];
       for(const {segment,key} of prepared){
         let cached;try{cached=await storage.get(key);}catch{counters.storageErrors++;}

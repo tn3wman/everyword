@@ -1,4 +1,4 @@
-import {prepareQualityModel,llamaExecutable} from '../src/model-runtime.js';
+import {prepareQualityModel,llamaExecutable,qualityModel} from '../src/model-runtime.js';
 import {spawn,spawnSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -10,7 +10,7 @@ try {
   if(!process.argv.includes('--fast')){
     llamaExecutable();
     let last=-1;await prepareQualityModel(progress=>{if(progress.percent%10===0&&progress.percent!==last){last=progress.percent;console.error(`Local quality model download: ${progress.percent}%`);}});
-    console.error('Hy-MT2-7B Q8 is ready. Run npm start.');
+    console.error(`${qualityModel().name} is ready. Run npm start.`);
   }else{
   if(!existsSync(python))await run('python3',['-m','venv',resolve(root,'.venv')]);
   if(spawnSync('uv',['--version'],{stdio:'ignore'}).status===0)await run('uv',['pip','install','--python',python,'-r',resolve(root,'python/requirements.txt')]);
