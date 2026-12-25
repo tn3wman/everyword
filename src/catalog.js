@@ -82,21 +82,32 @@ const wordsOf = text => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [
  * model sees the app's own terms and tone. Common words count for little (inverse document frequency).
  */
 export function exampleFinder(translations) {
-  const entries = [...translations].filter(([source, text]) => source.length <= EXAMPLE_LENGTH && text.length <= EXAMPLE_LENGTH && /\p{L}/u.test(source))
+  const entries = [...translations].filter(([source, text]) => source.length <= EXAMPLE_LENGTH && text.length <= EXAMPLE_LENGTH && text.trim() && /\p{L}/u.test(source))
     .map(([source, text]) => ({source, text, words: wordsOf(source)}));
   const byWord = new Map();
   entries.forEach(({words}, index) => { for (const word of words) byWord.has(word) ? byWord.get(word).push(index) : byWord.set(word, [index]); });
-  const weight = word => Math.log(1 + entries.length / (byWord.get(word)?.length ?? 1)) ** 2;
-  const norms = entries.map(({words}) => Math.sqrt([...words].reduce((sum, word) => sum + weight(word), 0)));
+  const unknown = Math.log(1 + entries.length) ** 2;
+  const weights = new Map([...byWord].map(([word, {length}]) => [word, Math.log(1 + entries.length / length) ** 2]));
+  const weigh = words => { let sum = 0; for (const word of words) sum += weights.get(word) ?? unknown; return Math.sqrt(sum); };
+  const norms = entries.map(({words}) => weigh(words));
+  const shared = new Float64Array(entries.length);
   return source => {
-    const words = wordsOf(source), scores = new Map();
-    for (const word of words) for (const index of byWord.get(word) ?? []) scores.set(index, (scores.get(index) ?? 0) + weight(word));
-    const norm = Math.sqrt([...words].reduce((sum, word) => sum + weight(word), 0));
-    return [...scores].map(([index, score]) => ({index, score: score / (norm * norms[index])}))
+    const words = wordsOf(source), short = words.size <= SHORT, limit = short ? 2 : EXAMPLES, norm = weigh(words);
+    const touched = [], best = [];
+    for (const word of words) {
+      const weight = weights.get(word);
+      for (const index of byWord.get(word) ?? []) { if (!shared[index]) touched.push(index); shared[index] += weight; }
+    }
+    for (const index of touched) {
+      const score = shared[index] / (norm * norms[index]);
+      shared[index] = 0;
       // A short label borrows words from a longer example, so its examples must be short and close.
-      .filter(({index, score}) => entries[index].source !== source && (words.size > SHORT ? score > 0.2 : score > 0.5 && entries[index].words.size <= words.size + 1))
-      .sort((a, b) => b.score - a.score || a.index - b.index).slice(0, words.size > SHORT ? EXAMPLES : 2)
-      .map(({index}) => ({source: entries[index].source, text: entries[index].text}));
+      if (score <= (short ? 0.5 : 0.2) || (short && entries[index].words.size > words.size + 1) || entries[index].source === source) continue;
+      let at = best.length;
+      while (at && (best[at - 1].score < score || (best[at - 1].score === score && best[at - 1].index > index))) at--;
+      if (at < limit) { best.splice(at, 0, {index, score}); best.length = Math.min(best.length, limit); }
+    }
+    return best.map(({index}) => ({source: entries[index].source, text: entries[index].text}));
   };
 }
 
@@ -127,7 +138,7 @@ export async function translateCatalog({source, locales, output, provider, sourc
     const path = output(locale);
     const glossary = glossaryFor(glossaries, locale);
     const engine = createEngine({sourceLocale, provider, glossary, style: styleFor(styles, locale), avoid: avoidFor(styles, locale), discourage: discourageFor(styles, locale), cacheSize: 0, batchSize: BATCH});
-    const approved = examples && plainCatalog(await readJSON(examples(locale), {}), examples(locale));
+    const approved = examples && plainCatalog(await readJSON(examples(locale)), examples(locale));
     return {locale, path, glossary, engine, approved, existing: plainCatalog(await readJSON(path, {}), path)};
   }));
   // Locales share the provider, so its concurrency limit stays saturated across batch boundaries.

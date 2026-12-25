@@ -505,3 +505,32 @@ test('retries a field left in the source language, and keeps one that reads the 
   const [kept] = await same.translate(request([{id: 'a', source: 'On [date]'}], {targetLocale: 'fr'}));
   assert.equal(kept.text, 'Le [date]');
 });
+
+test('keeps the attempt with the fewest style and field faults', async () => {
+  for (const [source, discourage, replies, expected] of [
+    ['Enter [date]', ['vous'], ['Veuillez vous saisir [date]', 'Saisissez [date]'], 'Saisissez [date]'],
+    ['Send [invoice number] by [date]', [], ['Envoyez [invoice number] avant [date]', 'Envoyez [numéro de facture] avant [date]'], 'Envoyez [numéro de facture] avant [date]'],
+  ]) {
+    const provider = qualityProvider({baseURL: 'http://127.0.0.1:8080/v1', fetch: async () => response(replies.length > 1 ? replies.shift() : replies[0])});
+    const [result] = await provider.translate(request([{id: 'a', source}], {targetLocale: 'fr', discourage}));
+    assert.equal(result.text, expected);
+  }
+});
+
+test('brackets in URLs, placeholders and numbers are not fields, and case does not hide one', async () => {
+  let calls = 0, reply;
+  const provider = qualityProvider({baseURL: 'http://127.0.0.1:8080/v1', fetch: async () => { calls++; return response(reply); }});
+  reply = 'Consulte https://example.com/api?filter[status]=open y [{name}] [1]';
+  await provider.translate(request([{id: 'a', source: 'See https://example.com/api?filter[status]=open and [{name}] [1]'}]));
+  assert.equal(calls, 1);
+  calls = 0; reply = 'Introduzca [invoice number]';
+  await provider.translate(request([{id: 'a', source: 'Enter [Invoice Number]'}]));
+  assert.equal(calls, 3);
+});
+
+test('malformed or oversized references are refused before a request', async () => {
+  const provider = qualityProvider({baseURL: 'http://127.0.0.1:8080/v1', fetch: async () => assert.fail('no request expected')});
+  for (const references of [[null], [{source: 'a'.repeat(4000), text: 'b'}]]) {
+    await assert.rejects(provider.translate(request([{id: 'a', source: 'Save', references}])), /references/);
+  }
+});

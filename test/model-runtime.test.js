@@ -72,3 +72,19 @@ test('the model choice can be set, and an unknown one is refused', async t=>{
   process.env.EVERYWORD_QUALITY_MODEL='30b';assert.equal(qualityModel(),QUALITY_MODELS['30b']);
   process.env.EVERYWORD_QUALITY_MODEL='2b';assert.throws(qualityModel,/30b or 7b/);
 });
+
+test('an external runner never shares the managed model cache, and doctor reports a bad model choice',async t=>{
+  const {localQualityProvider}=await import('../src/local-quality.js');
+  const {doctorProject}=await import('../src/storage.js');
+  const {initializeProject}=await import('../src/project.js');
+  const previous=process.env.EVERYWORD_QUALITY_MODEL;
+  t.after(()=>{if(previous===undefined)delete process.env.EVERYWORD_QUALITY_MODEL;else process.env.EVERYWORD_QUALITY_MODEL=previous;});
+  process.env.EVERYWORD_QUALITY_MODEL='7b';
+  const managed=localQualityProvider(),external=localQualityProvider({baseURL:'http://127.0.0.1:8080/v1'});
+  assert.notEqual(managed.cacheKey(),external.cacheKey());managed.close();external.close();
+  const root=await mkdtemp(join(tmpdir(),'everyword-doctor-'));t.after(()=>rm(root,{recursive:true,force:true}));
+  await initializeProject(root,{storage:'memory'});
+  process.env.EVERYWORD_QUALITY_MODEL='2b';
+  const check=(await doctorProject(root)).checks.find(({name})=>name==='model');
+  assert.equal(check.ok,false);assert.match(check.message,/30b or 7b/);
+});

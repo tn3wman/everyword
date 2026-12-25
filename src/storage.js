@@ -46,8 +46,9 @@ export async function doctorProject(directory='.'){
   finally{await opened?.close();}
   try{llamaExecutable();checks.push({name:'runtime',ok:true,message:'llama-server is available.'});}
   catch{checks.push({name:'runtime',ok:false,message:'Install llama-server or connect an existing local runner with --local-url.'});}
-  const model=qualityModel();
-  const available=(await stat(modelPath(model)).catch(()=>null))?.size===model.size;
-  checks.push({name:'model',ok:available,message:available?model.name:'Run npm run setup to download the local translation model.'});
+  try{
+    const model=qualityModel(),available=(await stat(modelPath(model)).catch(()=>null))?.size===model.size;
+    checks.push({name:'model',ok:available,message:available?model.name:'Run npm run setup to download the local translation model.'});
+  }catch(error){checks.push({name:'model',ok:false,message:error.message});}
   return {ready:checks.every(check=>check.ok),adapter:config.adapter,checks};
 }

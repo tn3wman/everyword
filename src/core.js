@@ -242,7 +242,7 @@ export function createEngine({sourceLocale = 'en', provider, requireReviewed = f
       const ids = new Set();
       for (const s of segments) {
         if (!s || typeof s.id !== 'string' || !s.id || ids.has(s.id) || typeof s.source !== 'string' || s.source.length > 20000 || (s.context !== undefined && (typeof s.context !== 'string' || s.context.length > 2000)) || (s.kind !== undefined && typeof s.kind !== 'string')) throw new TypeError('Each segment needs a unique ID and bounded source/context text.');
-        if (s.references !== undefined && (!Array.isArray(s.references) || s.references.length > 8 || s.references.some(r => typeof r?.source !== 'string' || !r.source || typeof r.text !== 'string' || !r.text || r.source.length + r.text.length > 2000))) throw new TypeError('references must list at most 8 translated examples of bounded length.');
+        if (s.references !== undefined && (!Array.isArray(s.references) || s.references.length > 8 || s.references.some(r => typeof r?.source !== 'string' || !r.source.trim() || typeof r.text !== 'string' || !r.text.trim()) || s.references.reduce((sum, r) => sum + r.source.length + r.text.length, 0) > 4000)) throw new TypeError('references must list at most 8 translated examples of bounded length.');
         ids.add(s.id);
       }
       signal?.throwIfAborted();
@@ -252,7 +252,7 @@ export function createEngine({sourceLocale = 'en', provider, requireReviewed = f
         const source = s.source.trim();
         const leading = s.source.match(/^\s*/)[0];
         const trailing = source ? s.source.match(/\s*$/)[0] : '';
-        return {s, source, leading, trailing, key: JSON.stringify([locale, source, s.context ?? '', s.kind ?? 'text', ...(s.references?.length ? [s.references] : [])])};
+        return {s, source, leading, trailing, key: JSON.stringify([locale, source, s.context ?? '', s.kind ?? 'text', ...(s.references?.length ? [s.references.map(r => [r.source, r.text])] : [])])};
       });
       const resolved = new Map();
       const pending = new Map();
@@ -275,7 +275,7 @@ export function createEngine({sourceLocale = 'en', provider, requireReviewed = f
       for (let offset = 0; offset < work.length; offset += batchSize) {
         signal?.throwIfAborted();
         const batch = work.slice(offset, offset + batchSize);
-        const request = batch.map((p, index) => ({id: `s${offset + index}`, source: p.source, context: p.s.context ?? '', kind: p.s.kind ?? 'text', ...(p.s.references?.length ? {references: p.s.references} : {})}));
+        const request = batch.map((p, index) => ({id: `s${offset + index}`, source: p.source, context: p.s.context ?? '', kind: p.s.kind ?? 'text', ...(p.s.references?.length ? {references: p.s.references.map(({source, text}) => ({source, text}))} : {})}));
         let outputs;
         try {
           outputs = await provider.translate({sourceLocale, targetLocale: locale, segments: request, glossary: providerGlossary(requestPolicy.glossary), ...(style ? {style} : {}), ...(avoid.length ? {avoid} : {}), ...(discourage.length ? {discourage} : {}), signal});

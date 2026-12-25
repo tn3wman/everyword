@@ -171,3 +171,16 @@ test('new messages come with the most similar kept translations as examples', as
   await translateCatalog({source: files.source, locales: ['fr'], output: files.output, provider, examples: locale => join(files.directory, `approved-${locale}.json`)});
   assert.deepEqual(segments.find(({source}) => source === 'Copy the invoice email template').references, [{source: 'Copy the invoice email', text: 'Copier l’e-mail de facture'}]);
 });
+
+test('blank approved translations are not examples, and a missing file stops the run first', async () => {
+  const files = await project(entries('Copy the invoice email template'));
+  await writeFile(join(files.directory, 'approved-es.json'), JSON.stringify({'Copy the invoice email': '', 'Copy the invoice template': '  '}));
+  let segments;
+  const provider = {async translate(request) { segments = request.segments; return segments.map(({id}) => ({id, text: 'Copiar'})); }};
+  const examples = locale => join(files.directory, `approved-${locale}.json`);
+  await translateCatalog({source: files.source, locales: ['es'], output: files.output, provider, examples});
+  assert.equal(segments[0].references, undefined);
+  segments = undefined;
+  await assert.rejects(translateCatalog({source: files.source, locales: ['fr'], output: files.output, provider, examples}), /ENOENT/);
+  assert.equal(segments, undefined);
+});
