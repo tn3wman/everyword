@@ -282,3 +282,34 @@ test('different examples are different cache entries, whatever the order of thei
   assert.equal(calls, 2);
   await assert.rejects(ask([{source: 'Copy', text: ' '}]), /references/);
 });
+
+test('counters, clock times and quarters written the way a language writes them keep their number', () => {
+  const en = {sourceLocale: 'en'}, same = (source, text) => sameNumbers(source, text, en);
+  for (const [source, text] of [
+    ['A one-page sheet. Each covers one deliverable.', '1ページの検収書。いずれも1つの納品物を対象とし、1回で済みます。'],
+    ['A fixed price per round.', '修正1回ごとの固定料金'],
+    ['Judge one version at a time, at round four.', '4回目では、1バージョンずつ判断します。'],
+    ['Both approvers decide.', '2人の承認者が決定します。'],
+    ['Approved by email, 28 March, 4:12pm', 'Per E-Mail freigegeben, 28. März, 16:12 Uhr'],
+    ['Approve by 2 pm Thursday', 'Donnerstag bis 14 Uhr freigeben'],
+    ['Open from 9am to 6pm', 'Ouvert de 9 h à 18 h'],
+    ['Reply by noon', 'दोपहर 12 बजे तक जवाब दें'],
+    ['the Q3 report, draft 2', 'el informe del tercer trimestre, borrador 2'],
+  ]) assert.equal(same(source, text), true, text);
+  for (const [source, text] of [
+    ['A fixed price per round.', '修正2回ごとの固定料金'],
+    ['A fixed price per round.', 'Ein Festpreis für 1 Runde'],
+    ['Approve by 2 pm Thursday', 'Donnerstag bis 15 Uhr freigeben'],
+    ['Approve by 2 pm, version 2', 'Bis 14 Uhr freigeben'],
+    ['Reply by 3 am', 'Antworten Sie bis 15 Uhr'],
+    ['the Q3 report, version 3', 'el informe del tercer trimestre'],
+    ['twenty-one pages, each with a note', '20ページ、それぞれにメモ付き'],
+  ]) assert.equal(same(source, text), false, text);
+});
+
+test('a required Latin term may carry an attached particle or a plural s, but not other letters', () => {
+  const check = (text, glossary = {PDF: 'PDF'}) => validateTranslation('Image and PDF feedback', text, {glossary});
+  for (const text of ['ملاحظات على الصور وPDF', '이미지와 PDF의 피드백', 'Feedback zu Bildern und PDFs']) assert.equal(check(text), null, text);
+  assert.match(check('Feedback zu Bildern und PDFX'), /glossary term/);
+  assert.match(check('Feedback zu Ratisfys', {PDF: 'Ratisfy'}), /glossary term/);
+});

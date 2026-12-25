@@ -87,6 +87,10 @@ const NUMBER_WORDS = new Map([
 // "Seconds" is a unit of time, not a fraction.
 for (const word of [...UNIT_ORDINALS, ...TENS.map(word => `${word.slice(0, -1)}ieth`)]) if (word !== 'second') NUMBER_PARTS.add(`${word}s`);
 
+// Words for one or two that are not numbers themselves.
+const ONE = new Set(['a', 'an', 'another', 'any', 'each', 'every', 'once', 'per', 'single', 'whole']);
+const TWO = new Set(['both', 'either', 'neither', 'pair', 'twice']);
+
 function roman(value) {
   return [['X', 10], ['IX', 9], ['V', 5], ['IV', 4], ['I', 1]].reduce((numeral, [symbol, size]) => {
     for (; value >= size; value -= size) numeral += symbol;
@@ -100,6 +104,9 @@ function roman(value) {
  * spells out: a month ("April 12" → 4月12日) or a standalone number up to nineteen, a multiple of
  * ten, or their ordinals ("the fifteenth century" → 15世纪). A zero price ("$0") may become a word
  * such as "free", and a century in digits ("17th century") a Roman numeral ("siglo XVII").
+ * A 12-hour time may use the 24-hour clock ("4:12pm" → 16:12), and a quarter may be spelled out ("Q3").
+ * Chinese, Japanese and Korean count with digits where English uses words, so before one of their
+ * characters a spelled-out number may repeat, and "a", "each" or "single" may be 1 ("a one-page sheet" → 1ページ).
  */
 export function sameNumbers(source, text, {sourceLocale} = {}) {
   const extra = numericTokens(text);
@@ -109,11 +116,21 @@ export function sameNumbers(source, text, {sourceLocale} = {}) {
   // Spanish, French and other languages write "the 17th century" as "siglo XVII" or "XVIIe siècle".
   const romanCenturies = !english ? [] : [...source.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)[\s-]+century\b/giu)].map(match => match[1]);
   const romans = text.match(/(?<!\p{L})[IVX]+(?=(?:e|ème|º)?(?!\p{L}))/gu) ?? [];
+  // "4:12pm" or "3 pm" on the 24-hour clock; "12am" is 0.
+  const clock = !english ? [] : [...source.matchAll(/(?<![\d.,])(\d{1,2})(?::(\d{2}))?\s?([ap])\.?m\b/giu)]
+    .map(([, hour, , half]) => [hour, String(Number(hour) % 12 + (half.toLowerCase() === 'p' ? 12 : 0))]).filter(([from, to]) => from !== to);
+  const quarters = !english ? [] : [...source.matchAll(/\bQ([1-4])\b/gu)].map(match => match[1]);
   for (const token of numericTokens(source)) {
-    const index = extra.indexOf(token);
+    let index = extra.indexOf(token);
+    if (index < 0) {
+      const time = clock.findIndex(([from]) => from === token);
+      if (time >= 0) index = extra.findIndex(value => Number(value) === Number(clock[time][1]));
+      if (index >= 0) clock.splice(time, 1);
+    }
     const century = romanCenturies.indexOf(token);
     if (index >= 0) extra.splice(index, 1);
     else if (token === '0' && droppedZeros < zeroPrices) droppedZeros++;
+    else if (quarters.includes(token)) quarters.splice(quarters.indexOf(token), 1);
     else if (century >= 0 && romans.includes(roman(Number(token)))) {
       romanCenturies.splice(century, 1);
       romans.splice(romans.indexOf(roman(Number(token))), 1);
@@ -135,7 +152,18 @@ export function sameNumbers(source, text, {sourceLocale} = {}) {
     const index = extra.indexOf(String(value));
     if (index >= 0) extra.splice(index, 1);
   }
-  return extra.length === 0;
+  if (!english || !extra.length) return extra.length === 0;
+  if (/\bnoon\b/iu.test(source) && extra.includes('12')) extra.splice(extra.indexOf('12'), 1);
+  // What is left must be a counter such as 1つ, 4回 or 1页 for a number the source has in words.
+  const counted = [...asciiDigits(text).matchAll(/(?<![\d.,:])(\d+)(?=\s?[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}])/gu)].map(match => match[1]);
+  const spelled = new Set(words.map(word => word.toLowerCase()).filter((word, position) => NUMBER_WORDS.has(word) && !numeric(words[position - 1]) && !numeric(words[position + 1])).map(word => String(NUMBER_WORDS.get(word))));
+  if (words.some(word => ONE.has(word.toLowerCase()))) spelled.add('1');
+  if (words.some(word => TWO.has(word.toLowerCase()))) spelled.add('2');
+  return extra.every(token => {
+    const index = spelled.has(token) ? counted.indexOf(token) : -1;
+    if (index >= 0) counted.splice(index, 1);
+    return index >= 0;
+  });
 }
 
 function sameTokens(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
@@ -148,12 +176,19 @@ function sameTokens(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 // Combining marks belong to their word: Hindi "कागज" (paper) contains no separate word "गज".
 // The kana voicing marks (U+3099, U+309A) are script Inherited, so they are excluded explicitly.
 const WORD = '[[\\p{L}\\p{M}\\p{N}_]--[\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}\\p{sc=Thai}\\p{sc=Lao}\\p{sc=Khmer}\\p{sc=Myanmar}\\p{sc=Tibetan}\\u3099\\u309a]]';
+// Arabic, Hebrew and Korean attach particles to a Latin name (وPDF, PDF의), so only Latin letters extend one.
+const LATIN_WORD = '[\\p{sc=Latin}\\p{N}_]';
+const edge = character => /\p{sc=Latin}/u.test(character) ? LATIN_WORD : WORD;
 function termPattern(term, flags) {
   const escaped = term.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-  return new RegExp(`(?<!${WORD})${escaped}(?!${WORD})`, flags);
+  return new RegExp(`(?<!${edge([...term][0])})${escaped}(?!${edge([...term].at(-1))})`, flags);
 }
 export function hasTerm(text, term, {ignoreCase = false} = {}) {
   return termPattern(term, ignoreCase ? 'iv' : 'v').test(text);
+}
+/** Whether a translation uses a required term. An acronym may take a plural s (PDF → PDFs). */
+export function usesTerm(text, replacement) {
+  return hasTerm(text, replacement, {ignoreCase: true}) || (/^\p{Lu}[\p{Lu}\p{N}]+$/u.test(replacement) && hasTerm(text, `${replacement}s`));
 }
 /** Replaces whole-word, case-sensitive occurrences of a term outside placeholders, URLs and markers. */
 export function replaceTerm(text, term, replacement) {
@@ -194,7 +229,7 @@ export function validateTranslation(source, text, {glossary = {}, preserveNumber
   for (const [term, replacement] of Object.entries(glossary)) {
     if (!termApplies(source, term)) continue;
     // A cached label must match the exact correction, including its case. A term in prose may inflect in case.
-    const matches = term.startsWith('=') ? text.trim() === replacement.trim() : hasTerm(text, replacement, {ignoreCase: true});
+    const matches = term.startsWith('=') ? text.trim() === replacement.trim() : usesTerm(text, replacement);
     if (!matches) return `The translation did not preserve the glossary term "${term}".`;
   }
   return null;
