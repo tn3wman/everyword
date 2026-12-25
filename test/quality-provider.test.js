@@ -307,6 +307,19 @@ test('a translated word that only begins with a context word is not a copy of th
   assert.equal(calls, 1);
 });
 
+test('a copy of the context is caught where a script attaches words without spaces', async () => {
+  for (const [targetLocale, echo, clean] of [
+    ['ko', 'Printed Canyon의 Strata 포스터에서', 'Strata 포스터에서'],
+    ['ja', 'StrataポスターPrinted Canyon', 'Strataポスターで'],
+    ['ar', 'على ملصق Strata وPrinted Canyon', 'على ملصق Strata'],
+  ]) {
+    const replies = [echo, clean];
+    const provider = qualityProvider({baseURL: 'http://127.0.0.1:8080/v1', fetch: async () => response(replies.shift())});
+    const [result] = await provider.translate(request([{id: 'a', source: 'On the Strata poster', context: 'Website text for Printed Canyon.'}], {targetLocale}));
+    assert.equal(result.text, clean);
+  }
+});
+
 test('retries a translation whose rich-text markers are out of order', async () => {
   const replies = ['Lee </0>los términos<0>', 'Lee <0>los términos</0>'];
   const provider = qualityProvider({baseURL: 'http://127.0.0.1:8080/v1', fetch: async () => response(replies.shift())});

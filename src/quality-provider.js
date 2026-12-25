@@ -187,14 +187,24 @@ function matchFinalStop(source, text) {
   return /[.!?\u2026\u3002\uff01\uff1f\u0964:;]$/u.test(source) ? text : text.replace(/(?<![.\u2026])[.\u3002\u0964]$/u, '');
 }
 
+// Whether the phrase occurs, except inside a longer Latin word: Spanish "a clientes" is not "a client".
+// Other scripts attach particles without a space (Korean "Printed Canyon의"), so those still count.
+const LATIN_WORD = /[\p{sc=Latin}\p{M}\p{N}_]/u;
+function hasPhrase(text, phrase) {
+  for (let at = text.indexOf(phrase); at >= 0; at = text.indexOf(phrase, at + 1)) {
+    if (!LATIN_WORD.test(text[at - 1] ?? '') && !LATIN_WORD.test(text[at + phrase.length] ?? '')) return true;
+  }
+  return false;
+}
+
 // Background context is for disambiguation; two of its consecutive words that the source lacks
-// must not appear in the translation. Whole words only: Spanish "a clientes" is not "a client".
+// must not appear in the translation.
 function contextEcho(chunk, text) {
   if (!humanContext(chunk.context)) return false;
   const words = chunk.context.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? [];
   for (let index = 1; index < words.length; index++) {
     const pair = `${words[index - 1]} ${words[index]}`;
-    if (!chunk.source.includes(pair) && hasTerm(text, pair)) return true;
+    if (hasPhrase(text, pair) && !hasPhrase(chunk.source, pair)) return true;
   }
   return false;
 }
