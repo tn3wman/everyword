@@ -110,7 +110,7 @@ function prepareChunks(segments) {
       throw new TypeError('Quality translation context must be a string of at most 2,000 characters.');
     }
     const references = segment.references ?? [];
-    if (!Array.isArray(references) || references.length > 8 || references.some(r => typeof r?.source !== 'string' || typeof r.text !== 'string') || references.reduce((sum, r) => sum + r.source.length + r.text.length, 0) > 4000) {
+    if (!Array.isArray(references) || references.length > 8 || references.some(r => typeof r?.source !== 'string' || !r.source.trim() || typeof r.text !== 'string' || !r.text.trim()) || references.reduce((sum, r) => sum + r.source.length + r.text.length, 0) > 4000) {
       throw new TypeError('Quality translation references must list at most 8 translated examples of 4,000 characters in total.');
     }
     const parts = splitSource(segment.source).map(({source}, chunkIndex) => {
@@ -290,7 +290,7 @@ const FIELD = /\[[^\[\]]*\p{L}{2}[^\[\]]*\]/gu;
 function fieldsOf(source) {
   let plain = source;
   for (const {index, token} of protectedSpans(source)) plain = plain.slice(0, index) + ' '.repeat(token.length) + plain.slice(index + token.length);
-  return plain.match(FIELD) ?? [];
+  return [...plain.matchAll(FIELD)].map(({index, 0: field}) => source.slice(index, index + field.length));
 }
 
 function createLimiter(limit) {

@@ -526,11 +526,14 @@ test('brackets in URLs, placeholders and numbers are not fields, and case does n
   calls = 0; reply = 'Introduzca [invoice number]';
   await provider.translate(request([{id: 'a', source: 'Enter [Invoice Number]'}]));
   assert.equal(calls, 3);
+  calls = 0; reply = 'Ver [{count} items]';
+  await provider.translate(request([{id: 'a', source: 'See [{count} items]'}]));
+  assert.equal(calls, 3);
 });
 
 test('malformed or oversized references are refused before a request', async () => {
   const provider = qualityProvider({baseURL: 'http://127.0.0.1:8080/v1', fetch: async () => assert.fail('no request expected')});
-  for (const references of [[null], [{source: 'a'.repeat(4000), text: 'b'}]]) {
+  for (const references of [[null], [{source: 'Copy', text: ' '}], [{source: 'a'.repeat(4000), text: 'b'}]]) {
     await assert.rejects(provider.translate(request([{id: 'a', source: 'Save', references}])), /references/);
   }
 });

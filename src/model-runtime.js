@@ -16,6 +16,8 @@ export const QUALITY_MODELS={
   '7b':{name:'Hy-MT3-7B Q8_0',directory:'hy-mt3-7b-q8',repository:'tencent/Hy-MT3-7B-GGUF',file:'Hy-MT3-7B-Q8_0.gguf',
     revision:'4447cb3fa166b0a9b7219fe942a7fa979ac46423',size:8725748608,hash:'f116ef733c802630375183ba5f6c8f92506f2d354ed708f5b2b9efb7cf621849'},
 };
+// An external runner may serve any weights, so its translations never share the managed model's cache.
+export const EXTERNAL_MODEL={name:'external local model',hash:'custom'};
 /** The 30B mixture-of-experts model is better and faster, but needs about 25 GB of memory to itself. */
 export function qualityModel(){
   const choice=process.env.EVERYWORD_QUALITY_MODEL??(totalmem()/2**30>=48?'30b':'7b');
@@ -84,7 +86,7 @@ async function freePort(){
 
 /** Own one resident loopback process; connecting to another runner never gives ownership. */
 export function modelRuntime({baseURL}={}){
-  const model=qualityModel();
+  const model=baseURL?EXTERNAL_MODEL:qualityModel();
   let child,startPromise,url=baseURL,ready=false,loading=null,stopped=false;
   const controller=new AbortController();
   async function start(){
