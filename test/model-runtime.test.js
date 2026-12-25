@@ -85,6 +85,7 @@ test('an external runner never shares the managed model cache, and doctor report
   const root=await mkdtemp(join(tmpdir(),'everyword-doctor-'));t.after(()=>rm(root,{recursive:true,force:true}));
   await initializeProject(root,{storage:'memory'});
   process.env.EVERYWORD_QUALITY_MODEL='2b';
+  const runner=localQualityProvider({baseURL:'http://127.0.0.1:8080/v1'});assert.equal(runner.status().model,'external local model');runner.close();
   const check=(await doctorProject(root)).checks.find(({name})=>name==='model');
   assert.equal(check.ok,false);assert.match(check.message,/30b or 7b/);
 });
