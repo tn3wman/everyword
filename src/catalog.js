@@ -72,6 +72,45 @@ export function discourageFor(styles, locale) {
   return typeof entry === 'string' ? [] : entry.discourage ?? [];
 }
 
+const EXAMPLES = 4;
+const EXAMPLE_LENGTH = 400;
+const SHORT = 5;
+const wordsOf = text => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+
+/**
+ * Finds the kept translations whose source shares the most distinctive words with a message, so the
+ * model sees the app's own terms and tone. Common words count for little (inverse document frequency).
+ */
+export function exampleFinder(translations) {
+  const entries = [...translations].filter(([source, text]) => source.length <= EXAMPLE_LENGTH && text.length <= EXAMPLE_LENGTH && text.trim() && /\p{L}/u.test(source))
+    .map(([source, text]) => ({source, text, words: wordsOf(source)}));
+  const byWord = new Map();
+  entries.forEach(({words}, index) => { for (const word of words) byWord.has(word) ? byWord.get(word).push(index) : byWord.set(word, [index]); });
+  const unknown = Math.log(1 + entries.length) ** 2;
+  const weights = new Map([...byWord].map(([word, {length}]) => [word, Math.log(1 + entries.length / length) ** 2]));
+  const weigh = words => { let sum = 0; for (const word of words) sum += weights.get(word) ?? unknown; return Math.sqrt(sum); };
+  const norms = entries.map(({words}) => weigh(words));
+  const shared = new Float64Array(entries.length);
+  return source => {
+    const words = wordsOf(source), short = words.size <= SHORT, limit = short ? 2 : EXAMPLES, norm = weigh(words);
+    const touched = [], best = [];
+    for (const word of words) {
+      const weight = weights.get(word);
+      for (const index of byWord.get(word) ?? []) { if (!shared[index]) touched.push(index); shared[index] += weight; }
+    }
+    for (const index of touched) {
+      const score = shared[index] / (norm * norms[index]);
+      shared[index] = 0;
+      // A short label borrows words from a longer example, so its examples must be short and close.
+      if (score <= (short ? 0.5 : 0.2) || (short && entries[index].words.size > words.size + 1) || entries[index].source === source) continue;
+      let at = best.length;
+      while (at && (best[at - 1].score < score || (best[at - 1].score === score && best[at - 1].index > index))) at--;
+      if (at < limit) { best.splice(at, 0, {index, score}); best.length = Math.min(best.length, limit); }
+    }
+    return best.map(({index}) => ({source: entries[index].source, text: entries[index].text}));
+  };
+}
+
 /**
  * Translate a source-keyed catalog ({"Save": "Save"}, as Lingui and gettext extract it) into one
  * file per locale. Existing translations of current keys are kept, so only new source text reaches
@@ -79,12 +118,13 @@ export function discourageFor(styles, locale) {
  * so an interrupted run resumes where it stopped. Entries the provider cannot translate safely stay
  * absent, and the report lists them.
  */
-export async function translateCatalog({source, locales, output, provider, sourceLocale = 'en', glossaries = {}, styles = {}, context, contexts = {}, onProgress, signal}) {
+export async function translateCatalog({source, locales, output, provider, sourceLocale = 'en', glossaries = {}, styles = {}, context, contexts = {}, examples, onProgress, signal}) {
   const catalog = plainCatalog(await readJSON(source), source);
   for (const [key, text] of Object.entries(catalog)) {
     if (key !== text) throw new TypeError(`Catalog keys must be their source text, so a changed source is a new entry. "${key.slice(0, 80)}" differs from its value.`);
   }
   if (typeof output !== 'function') throw new TypeError('Set output to a function from locale to file path.');
+  if (examples !== undefined && typeof examples !== 'function') throw new TypeError('Set examples to a function from locale to file path.');
   if (!contexts || typeof contexts !== 'object' || Array.isArray(contexts) || Object.values(contexts).some(value => typeof value !== 'string')) {
     throw new TypeError('contexts must map messages to context strings.');
   }
@@ -98,19 +138,22 @@ export async function translateCatalog({source, locales, output, provider, sourc
     const path = output(locale);
     const glossary = glossaryFor(glossaries, locale);
     const engine = createEngine({sourceLocale, provider, glossary, style: styleFor(styles, locale), avoid: avoidFor(styles, locale), discourage: discourageFor(styles, locale), cacheSize: 0, batchSize: BATCH});
-    return {locale, path, glossary, engine, existing: plainCatalog(await readJSON(path, {}), path)};
+    const approved = examples && plainCatalog(await readJSON(examples(locale)), examples(locale));
+    return {locale, path, glossary, engine, approved, existing: plainCatalog(await readJSON(path, {}), path)};
   }));
   // Locales share the provider, so its concurrency limit stays saturated across batch boundaries.
   // One locale's failure stops the others, and none is still writing when this returns or throws.
   const stop = new AbortController();
   const running = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
-  const settled = await Promise.allSettled(jobs.map(async ({locale, path, glossary, engine, existing}) => {
+  const settled = await Promise.allSettled(jobs.map(async ({locale, path, glossary, engine, approved, existing}) => {
     const translated = new Map();
     for (const key of keys) {
       // A kept translation must still meet the style: one using an avoided word is translated again.
       if (typeof existing[key] === 'string' && !validateTranslation(key, existing[key], {glossary, sourceLocale, avoid: avoidFor(styles, locale)})) translated.set(key, existing[key]);
     }
     const work = keys.filter(key => !translated.has(key));
+    // Only translations kept from before this run: new output is unreviewed and would repeat its own mistakes.
+    const similar = exampleFinder(approved ? Object.entries(approved) : translated);
     const failures = [];
     const policy = {glossary, sourceLocale, avoid: avoidFor(styles, locale)};
     const save = () => writeAtomically(path, Object.fromEntries(keys.flatMap(key => translated.has(key) ? [[key, alignLabels(key, translated.get(key), translated, policy)] ] : [])));
@@ -118,7 +161,7 @@ export async function translateCatalog({source, locales, output, provider, sourc
       running.throwIfAborted();
       const batch = work.slice(offset, offset + BATCH);
       // A message's own context ("Right": "the right-hand page margin") disambiguates a short label.
-      const results = await engine.translate(batch.map((key, index) => ({id: `m${offset + index}`, source: key, ...(contextOf(key) ? {context: contextOf(key)} : {})})), {locale, signal: running});
+      const results = await engine.translate(batch.map((key, index) => ({id: `m${offset + index}`, source: key, references: similar(key), ...(contextOf(key) ? {context: contextOf(key)} : {})})), {locale, signal: running});
       results.forEach((result, index) => {
         // Text without letters (" × ", "1.") is its own translation.
         if (['translated', 'source'].includes(result.status)) translated.set(batch[index], result.text);

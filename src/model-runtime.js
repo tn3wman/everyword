@@ -4,15 +4,26 @@ import {mkdir,stat,rename,unlink} from 'node:fs/promises';
 import {createReadStream,createWriteStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {homedir,totalmem} from 'node:os';
-import {join} from 'node:path';
+import {dirname,join} from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {Transform} from 'node:stream';
 import {setTimeout as delay} from 'node:timers/promises';
 
-// Official Apache-2.0 weights, pinned by commit and SHA-256.
-// https://huggingface.co/tencent/Hy-MT2-7B-GGUF
-export const QUALITY_MODEL={name:'Hy-MT2-7B Q8_0',revision:'ab8472660ac61fac25f1af43fac2599d52a8a775',size:7981928896,
-  hash:'58b3ad55dd6f6fa08c695cddc34fb5f8f708a844f78ae10508071914b0ed67c0'};
+// Official Apache-2.0 weights from https://huggingface.co/tencent, pinned by commit and SHA-256.
+export const QUALITY_MODELS={
+  '30b':{name:'Hy-MT3-30B-A3B Q4_K_M',directory:'hy-mt3-30b-a3b-q4',repository:'tencent/Hy-MT3-30B-A3B-GGUF',file:'Hy-MT3-30B-A3B-Q4_K_M.gguf',
+    revision:'f42e8581c94e4d1b2259d6171fa199a7fae56edd',size:19502694048,hash:'6e301af0e6d374ff16953dd61665c53e2993ef0b439e2d5ee28f1b6f6570bfea'},
+  '7b':{name:'Hy-MT3-7B Q8_0',directory:'hy-mt3-7b-q8',repository:'tencent/Hy-MT3-7B-GGUF',file:'Hy-MT3-7B-Q8_0.gguf',
+    revision:'4447cb3fa166b0a9b7219fe942a7fa979ac46423',size:8725748608,hash:'f116ef733c802630375183ba5f6c8f92506f2d354ed708f5b2b9efb7cf621849'},
+};
+// An external runner may serve any weights, so its translations never share the managed model's cache.
+export const EXTERNAL_MODEL={name:'external local model',hash:'custom'};
+/** The 30B mixture-of-experts model is better and faster, but needs about 25 GB of memory to itself. */
+export function qualityModel(){
+  const choice=process.env.EVERYWORD_QUALITY_MODEL??(totalmem()/2**30>=48?'30b':'7b');
+  if(!Object.hasOwn(QUALITY_MODELS,choice))throw Object.assign(new Error('Set EVERYWORD_QUALITY_MODEL to 30b or 7b.'),{userFacing:true});
+  return QUALITY_MODELS[choice];
+}
 /**
  * Concurrent sequences for the resident model. Batching raises throughput: on an M1 Max with 64 GB,
  * 16 slots produced 2.1 times the tokens per second of 4. Each slot holds a 6,144-token context,
@@ -26,7 +37,7 @@ export function modelParallelism(){
 }
 const SLOT_CONTEXT=6144;
 const cacheRoot=()=>process.env.EVERYWORD_CACHE_DIR??join(homedir(),'.cache/everyword');
-const modelPath=()=>join(cacheRoot(),'models/hy-mt2-7b-q8/model.gguf');
+export const modelPath=(model=qualityModel())=>join(cacheRoot(),'models',model.directory,'model.gguf');
 
 export function llamaExecutable(){
   const binary=process.env.EVERYWORD_LLAMA_SERVER??'llama-server';
@@ -39,33 +50,33 @@ export function llamaExecutable(){
 }
 
 export async function prepareQualityModel(onProgress=()=>{},signal){
-  const path=modelPath();
+  const model=qualityModel(),path=modelPath(model);
   // Successfully verified downloads have this exact name; interrupted downloads do not.
-  if((await stat(path).catch(()=>null))?.size===QUALITY_MODEL.size)return path;
-  await mkdir(join(cacheRoot(),'models/hy-mt2-7b-q8'),{recursive:true});
+  if((await stat(path).catch(()=>null))?.size===model.size)return path;
+  await mkdir(dirname(path),{recursive:true});
   const partial=path+'.partial';
-  const url=`https://huggingface.co/tencent/Hy-MT2-7B-GGUF/resolve/${QUALITY_MODEL.revision}/HY-MT2-7B-Q8_0.gguf?download=true`;
-  onProgress({model:QUALITY_MODEL.name,phase:'downloading',percent:0});
+  const url=`https://huggingface.co/${model.repository}/resolve/${model.revision}/${model.file}?download=true`;
+  onProgress({model:model.name,phase:'downloading',percent:0});
   const response=await fetch(url,{signal});
   if(!response.ok||!response.body)throw Object.assign(new Error('Could not download the local translation model. Check the connection and retry.'),{userFacing:true});
   const hash=createHash('sha256');let received=0,last=-1;
   const monitor=new Transform({transform(chunk,encoding,done){
     received+=chunk.length;hash.update(chunk);
-    if(received>QUALITY_MODEL.size){done(new Error('Invalid model download size.'));return;}
-    const percent=Math.floor(received/QUALITY_MODEL.size*100);
-    if(percent!==last){last=percent;onProgress({model:QUALITY_MODEL.name,phase:'downloading',percent});}
+    if(received>model.size){done(new Error('Invalid model download size.'));return;}
+    const percent=Math.floor(received/model.size*100);
+    if(percent!==last){last=percent;onProgress({model:model.name,phase:'downloading',percent});}
     done(null,chunk);
   }});
   try{
     await pipeline(response.body,monitor,createWriteStream(partial),{signal});
-    if(received!==QUALITY_MODEL.size||hash.digest('hex')!==QUALITY_MODEL.hash)throw new Error('The model download failed its integrity check. Retry setup.');
+    if(received!==model.size||hash.digest('hex')!==model.hash)throw new Error('The model download failed its integrity check. Retry setup.');
     await rename(partial,path);return path;
   }catch(error){await unlink(partial).catch(()=>{});throw error;}
 }
 
-export async function verifyQualityDownload(path){
+export async function verifyQualityDownload(path,model=qualityModel()){
   const hash=createHash('sha256');for await(const chunk of createReadStream(path))hash.update(chunk);
-  if(hash.digest('hex')!==QUALITY_MODEL.hash)throw new Error('Invalid translation model checksum.');
+  if(hash.digest('hex')!==model.hash)throw new Error('Invalid translation model checksum.');
 }
 
 async function freePort(){
@@ -75,6 +86,7 @@ async function freePort(){
 
 /** Own one resident loopback process; connecting to another runner never gives ownership. */
 export function modelRuntime({baseURL}={}){
+  const model=baseURL?EXTERNAL_MODEL:qualityModel();
   let child,startPromise,url=baseURL,ready=false,loading=null,stopped=false;
   const controller=new AbortController();
   async function start(){
@@ -85,7 +97,7 @@ export function modelRuntime({baseURL}={}){
         const binary=llamaExecutable();
         const path=await prepareQualityModel(progress=>{loading=progress;},controller.signal);
         controller.signal.throwIfAborted();
-        loading={model:QUALITY_MODEL.name,phase:'loading'};
+        loading={model:model.name,phase:'loading'};
         const port=await freePort();url=`http://127.0.0.1:${port}/v1`;
         child=spawn(binary,['--model',path,'--host','127.0.0.1','--port',String(port),'--ctx-size',String(SLOT_CONTEXT*modelParallelism()),'--parallel',String(modelParallelism()),'--gpu-layers','99','--threads','8','--no-context-shift','--log-disable'],{stdio:'ignore'});
         const owned=child;
@@ -96,7 +108,7 @@ export function modelRuntime({baseURL}={}){
       if(!['127.0.0.1','localhost','[::1]'].includes(endpoint.hostname)||!['http:','https:'].includes(endpoint.protocol)||endpoint.username||endpoint.password)throw new TypeError('Use a loopback local model URL.');
       for(let attempt=0;attempt<240;attempt++){
         controller.signal.throwIfAborted();
-        if(child&&(child.exitCode!==null||child.signalCode!==null))throw Object.assign(new Error('llama-server exited before loading Hy-MT2. Check available memory and compatibility, or use --local-url with a running server.'),{userFacing:true});
+        if(child&&(child.exitCode!==null||child.signalCode!==null))throw Object.assign(new Error('llama-server exited before loading the translation model. Check available memory, update llama-server, set EVERYWORD_QUALITY_MODEL=7b for the smaller model, or use --local-url with a running server.'),{userFacing:true});
         try{
           const response=await fetch(new URL('/health',endpoint),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(1000)])});
           if(response.ok){ready=true;loading=null;return url;}
@@ -108,7 +120,7 @@ export function modelRuntime({baseURL}={}){
     return startPromise;
   }
   return {start,endpoint:async()=>{await start();return url;},
-    status:()=>({ready,loading,model:QUALITY_MODEL.name}),
+    status:()=>({ready,loading,model:model.name}),
     close(){stopped=true;ready=false;loading=null;controller.abort();child?.kill();}
   };
 }

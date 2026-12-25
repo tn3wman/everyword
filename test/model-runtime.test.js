@@ -44,12 +44,12 @@ test('catalog callers see why an installed local runner failed to start', async 
   await writeFile(binary,'#!/bin/sh\n[ "$1" = "--version" ] || exit 1\n');
   await chmod(binary,0o755);
   const {mkdir,truncate}=await import('node:fs/promises');
-  const {QUALITY_MODEL}=await import('../src/model-runtime.js');
-  const directory=join(root,'models/hy-mt2-7b-q8');
+  const {QUALITY_MODELS}=await import('../src/model-runtime.js');
+  const directory=join(root,'models/hy-mt3-7b-q8');
   await mkdir(directory,{recursive:true});
   const file=join(directory,'model.gguf');
   await writeFile(file,'');
-  await truncate(file,QUALITY_MODEL.size);
+  await truncate(file,QUALITY_MODELS['7b'].size);
   const child=spawnSync(process.execPath,['--input-type=module','-e',`
     import {createEngine} from './src/core.js';
     import {localQualityProvider} from './src/local-quality.js';
@@ -58,9 +58,34 @@ test('catalog callers see why an installed local runner failed to start', async 
       const result=await createEngine({provider}).translate([{id:'a',source:'Save'}],{locale:'fr'});
       console.log(JSON.stringify(result[0]));
     } finally {provider.close();}
-  `],{encoding:'utf8',env:{...process.env,EVERYWORD_LLAMA_SERVER:binary,EVERYWORD_CACHE_DIR:root}});
+  `],{encoding:'utf8',env:{...process.env,EVERYWORD_LLAMA_SERVER:binary,EVERYWORD_CACHE_DIR:root,EVERYWORD_QUALITY_MODEL:'7b'}});
   assert.equal(child.status,0,child.stderr);
   const result=JSON.parse(child.stdout);
   assert.equal(result.status,'error');
   assert.match(result.reason,/llama-server/);
+});
+
+test('the model choice can be set, and an unknown one is refused', async t=>{
+  const {QUALITY_MODELS,qualityModel}=await import('../src/model-runtime.js');
+  const previous=process.env.EVERYWORD_QUALITY_MODEL;
+  t.after(()=>{if(previous===undefined)delete process.env.EVERYWORD_QUALITY_MODEL;else process.env.EVERYWORD_QUALITY_MODEL=previous;});
+  process.env.EVERYWORD_QUALITY_MODEL='30b';assert.equal(qualityModel(),QUALITY_MODELS['30b']);
+  process.env.EVERYWORD_QUALITY_MODEL='2b';assert.throws(qualityModel,/30b or 7b/);
+});
+
+test('an external runner never shares the managed model cache, and doctor reports a bad model choice',async t=>{
+  const {localQualityProvider}=await import('../src/local-quality.js');
+  const {doctorProject}=await import('../src/storage.js');
+  const {initializeProject}=await import('../src/project.js');
+  const previous=process.env.EVERYWORD_QUALITY_MODEL;
+  t.after(()=>{if(previous===undefined)delete process.env.EVERYWORD_QUALITY_MODEL;else process.env.EVERYWORD_QUALITY_MODEL=previous;});
+  process.env.EVERYWORD_QUALITY_MODEL='7b';
+  const managed=localQualityProvider(),external=localQualityProvider({baseURL:'http://127.0.0.1:8080/v1'});
+  assert.notEqual(managed.cacheKey(),external.cacheKey());managed.close();external.close();
+  const root=await mkdtemp(join(tmpdir(),'everyword-doctor-'));t.after(()=>rm(root,{recursive:true,force:true}));
+  await initializeProject(root,{storage:'memory'});
+  process.env.EVERYWORD_QUALITY_MODEL='2b';
+  const runner=localQualityProvider({baseURL:'http://127.0.0.1:8080/v1'});assert.equal(runner.status().model,'external local model');runner.close();
+  const check=(await doctorProject(root)).checks.find(({name})=>name==='model');
+  assert.equal(check.ok,false);assert.match(check.message,/30b or 7b/);
 });

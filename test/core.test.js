@@ -271,3 +271,14 @@ test('decomposed kana voicing marks keep Japanese unspaced', async () => {
   assert.equal(hasTerm('サイズ変更', '変更'), true);
   assert.equal(hasTerm('サイズ変更', '変更'), true);
 });
+
+test('different examples are different cache entries, whatever the order of their properties', async () => {
+  let calls = 0;
+  const engine = createEngine({provider: {async translate({segments}) { calls++; return segments.map(({id}) => ({id, text: 'Copiar'})); }}});
+  const ask = references => engine.translate([{id: 'a', source: 'Copy the letter', ...(references ? {references} : {})}], {locale: 'es'});
+  await ask(); await ask([]);
+  assert.equal(calls, 1);
+  await ask([{source: 'Copy', text: 'Copiar'}]); await ask([{text: 'Copiar', source: 'Copy'}]);
+  assert.equal(calls, 2);
+  await assert.rejects(ask([{source: 'Copy', text: ' '}]), /references/);
+});

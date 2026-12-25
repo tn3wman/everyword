@@ -88,7 +88,7 @@ const app = wrapAdapter({
 }, {engine, locale: 'ar'});
 
 await app.refresh();</code></pre><p class="integration-note">The wrapper keeps only the latest locale request and the host retains source strings for reset. SwiftUI, Compose, canvas text, images, and closed shadow roots need their own capture strategy.</p></div></div>
-      <div class="provider-setup"><div><h3>Run local machine translation</h3><p><code>npm run setup</code> downloads the quality model once. Install <code>llama-server</code> from <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a> first. Initialize your app's database before starting the service. The default Hy-MT2-7B Q8 model runs locally without an account or subscription. Your configured database stores generated translations automatically. You can also point the server at a compatible model endpoint.</p></div><pre><code>npm run setup
+      <div class="provider-setup"><div><h3>Run local machine translation</h3><p><code>npm run setup</code> downloads the quality model once. Install <code>llama-server</code> from <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a> first. Initialize your app's database before starting the service. The default Hy-MT3 model runs locally without an account or subscription. Your configured database stores generated translations automatically. You can also point the server at a compatible model endpoint.</p></div><pre><code>npm run setup
 node bin/everyword.js init
 npm start
 
