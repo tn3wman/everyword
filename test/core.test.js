@@ -282,3 +282,75 @@ test('different examples are different cache entries, whatever the order of thei
   assert.equal(calls, 2);
   await assert.rejects(ask([{source: 'Copy', text: ' '}]), /references/);
 });
+
+test('counters, clock times and quarters written the way a language writes them keep their number', () => {
+  const en = {sourceLocale: 'en'}, same = (source, text) => sameNumbers(source, text, en);
+  for (const [source, text] of [
+    ['A one-page sheet. Each covers one deliverable.', '1ページの検収書。いずれも1つの納品物を対象とし、1回で済みます。'],
+    ['A fixed price per round.', '修正1回ごとの固定料金'],
+    ['Judge one version at a time, at round four.', '4回目では、1バージョンずつ判断します。'],
+    ['Both approvers decide.', '2人の承認者が決定します。'],
+    ['Approved by email, 28 March, 4:12pm', 'Per E-Mail freigegeben, 28. März, 16:12 Uhr'],
+    ['Approve by 2 pm Thursday', 'Donnerstag bis 14 Uhr freigeben'],
+    ['Open from 9am to 6pm', 'Ouvert de 9 h à 18 h'],
+    ['Reply by noon', 'दोपहर 12 बजे तक जवाब दें'],
+    ['the Q3 report, draft 2', 'el informe del tercer trimestre, borrador 2'],
+    ['1:02:03 pm', '13:02:03'], ['12:00:00 am', '00:00:00'], ['Midnight is 12am', '午前0時'],
+    ['Open from 9:00am to 6:00pm', 'Geöffnet von 09:00 bis 18:00 Uhr'],
+    ['28 April, 4:12pm', '4月28日、16:12'], ['Two items by 2 pm', '2 Artikel bis 14 Uhr'],
+    ['Meet at 2 pm in room 14', 'Treffen um 2 pm in Raum 14'],
+    ['Free ($0) until 12am', 'Kostenlos bis 0 Uhr'], ['Open from 04am to 04pm', 'Geöffnet von 04 Uhr bis 16 Uhr'],
+    ['Approve by 2 pm', 'Bis 14:00 Uhr freigeben'], ['Approve by 2:00pm', 'Bis 14 Uhr freigeben'],
+    ['Noon Monday and noon Tuesday', 'Montag 12 Uhr und Dienstag 12:00 Uhr'],
+    ['Closes at 12:00am', 'Schließt um 0:00 Uhr'], ['Open until 12am', '0:00まで営業'], ['Open 9:00am to 12:00am', '9:00〜0:00'],
+    ['Approve by 2 pm, reset at 00:30', 'Bis 2 pm freigeben, Reset um 00:30'],
+    ['2026-09-15, 9:00am to 5:00pm', '15/09/2026, 9:00 – 17:00'], ['09/15, 9am to 5pm', '15/09, 9 – 17 h'],
+    ['Approve by 4:12pm', '오후 04:12까지 승인'], ['Open 9:00am to 6:00pm', '오전 09:00 ~ 오후 06:00'],
+    ['Open 9am-5pm', 'Geöffnet 9-17 Uhr'], ['Office hours: 9 a.m.-5 p.m.', 'Öffnungszeiten: 9:00-17:00 Uhr'],
+    ['A fixed price per round, and zero hidden fees.', '修正1回ごとの固定料金で、隠れた費用は一切ありません。'],
+    ['First and foremost, a single workspace.', '何よりもまず、1つのワークスペース。'],
+    ['A fixed price per round. Over five thousand teams use it.', '1回ごとの固定料金。数千のチームが利用しています。'],
+    ['Take one a day.', '1日1回'], ['A second follow-up and a new draft', '2回目のフォローアップと新しい案'], ['Just a second.', '1秒待ってください。'], ['the Q3 report, version 3', 'der Q3-Bericht, Version 3'],
+    ['A five-minute call', 'Ein 5-minütiger Anruf'], ['A second follow-up', '2回目のフォローアップ'],
+  ]) assert.equal(same(source, text), true, text);
+  for (const [source, text] of [
+    ['A fixed price per round.', '修正2回ごとの固定料金'],
+    ['A fixed price per round.', 'Ein Festpreis für 1 Runde'],
+    ['Approve by 2 pm Thursday', 'Donnerstag bis 15 Uhr freigeben'],
+    ['Approve by 2 pm, version 2', 'Bis 14 Uhr freigeben'],
+    ['Reply by 3 am', 'Antworten Sie bis 15 Uhr'],
+    ['the Q3 report, version 3', 'el informe del tercer trimestre'],
+    ['twenty-one pages, each with a note', '20ページ、それぞれにメモ付き'],
+    ['twenty-one pages, each with a note', '1ページ、それぞれにメモ付き'],
+    ['1:02:03 pm', '1:14:03'], ['Costs $3 pm', 'Kostet 15 €'], ['If I pay $12 am I covered?', 'Wenn ich 0 € zahle?'],
+    ['Wait one and a half hours.', 'Warte 1 Stunde.'], ['Two and a half days', '2日'], ['One and a half million users', '1 Nutzer'],
+    ['Wait a few minutes.', '1分待ってください。'], ['Takes a couple of minutes.', '1分かかります。'], ['Wait an hour and a half.', '1時間待つ。'],
+    ['Wait half of an hour.', '1時間待つ。'], ['Takes a quarter of an hour.', '1時間かかります。'],
+    ['Wait half a second.', '1秒待つ。'], ['Takes a quarter of a second.', '1秒かかります。'], ['Under a second on mobile.', 'Unter 2 Sekunden auf Mobilgeräten.'],
+    ['Wait a second.', 'Warte 2 Sekunden.'], ['Just a second.', '2秒待ってください。'],
+    ['Wait half an hour.', '1時間待つ。'], ['Takes half a minute', '1分かかります'],
+    ['the Q3 report, version 3', 'der Q3-Bericht'], ['Q2 launch with 2 tiers', 'Q2-Start mit Tarifen'],
+    ['1:00:30 pm', '13:30'], ['12:00:45 am', '00:45'], ['25pm wavelength', '13pm Wellenlänge'], ['v4pm build', 'v16 Build'], ['Lunch at 12pm', 'Mittag um 0 Uhr'],
+    ['Add a third layer.', '3層を追加する'], ['An eighth of a teaspoon', '小さじ8杯'],
+    ['A hundred peaks above 8,000 meters', '海拔8,000米以上的1座山峰'], ['A half hour', '1時間'],
+    ['Judge one version at a time, at round four.', '4回目では、4バージョンずつ判断します。'],
+    ['Two admins, five members', '5人の管理者、5人のメンバー'], ['Four rounds.', '4回、$4'],
+  ]) assert.equal(same(source, text), false, text);
+});
+
+test('a required Latin term may carry an attached particle or a plural s, but not other letters', () => {
+  const check = (text, glossary = {PDF: 'PDF'}) => validateTranslation('Image and PDF feedback', text, {glossary, preserveNumbers: false});
+  for (const text of ['ملاحظات على الصور وPDF', '이미지와 PDF의 피드백', 'Feedback zu Bildern und PDFs']) assert.equal(check(text), null, text);
+  assert.match(check('Feedback zu Bildern und PDFX'), /glossary term/);
+  for (const text of ['MP3의 피드백', 'وMP3', 'MP3s']) assert.equal(check(text, {PDF: 'MP3'}), null, text);
+  assert.match(check('MP34', {PDF: 'MP3'}), /glossary term/);
+  assert.equal(replaceTerm('Cafe\u0301', 'Cafe', 'Kaffee'), 'Cafe\u0301');
+  assert.match(check('cafe\u0301PDF'), /glossary term/);
+  assert.match(check('Feedback zu Ratisfys', {PDF: 'Ratisfy'}), /glossary term/);
+});
+
+test('the number check stays fast on long counted text', () => {
+  const started = performance.now();
+  sameNumbers('A note, both items. '.repeat(1000), '2個'.repeat(40000) + '1個'.repeat(40000), {sourceLocale: 'en'});
+  assert.ok(performance.now() - started < 1000);
+});

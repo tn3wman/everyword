@@ -75,7 +75,7 @@ const UNITS = ['zero','one','two','three','four','five','six','seven','eight','n
 const UNIT_ORDINALS = ['zeroth','first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth','eleventh','twelfth','thirteenth','fourteenth','fifteenth','sixteenth','seventeenth','eighteenth','nineteenth'];
 // Words that combine with a number word into a larger or fractional number.
 // Plural ordinals make fractions: "three fifths".
-const NUMBER_PARTS = new Set(['hundred', 'thousand', 'million', 'billion', 'trillion', 'dozen', 'hundredth', 'thousandth', 'millionth', 'and', 'point', 'dot', 'oh', 'minus', 'negative', 'plus', 'times', 'over', 'half', 'halves', 'quarter', 'quarters']);
+const NUMBER_PARTS = new Set(['hundred', 'thousand', 'million', 'billion', 'trillion', 'dozen', 'hundredth', 'thousandth', 'millionth', 'minus', 'negative', 'half', 'halves', 'quarter', 'quarters']);
 const TENS = ['twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
 // English number words and the digits a translation may write for them ("fourteen peaks" → 14座山峰).
 const NUMBER_WORDS = new Map([
@@ -86,6 +86,13 @@ const NUMBER_WORDS = new Map([
 ]);
 // "Seconds" is a unit of time, not a fraction.
 for (const word of [...UNIT_ORDINALS, ...TENS.map(word => `${word.slice(0, -1)}ieth`)]) if (word !== 'second') NUMBER_PARTS.add(`${word}s`);
+
+// Words that join two number words into one number.
+const NUMBER_GLUE = new Set(['and', 'point', 'dot', 'oh', 'plus', 'times', 'over']);
+// Words for one or two that are not numbers themselves.
+const ONE = new Set(['a', 'an', 'another', 'any', 'each', 'every', 'once', 'per', 'single', 'whole']);
+const QUANTITIES = new Set(['bunch', 'couple', 'few', 'handful', 'lot', 'number']);
+const TWO = new Set(['both', 'either', 'neither', 'pair', 'twice']);
 
 function roman(value) {
   return [['X', 10], ['IX', 9], ['V', 5], ['IV', 4], ['I', 1]].reduce((numeral, [symbol, size]) => {
@@ -100,42 +107,98 @@ function roman(value) {
  * spells out: a month ("April 12" → 4月12日) or a standalone number up to nineteen, a multiple of
  * ten, or their ordinals ("the fifteenth century" → 15世纪). A zero price ("$0") may become a word
  * such as "free", and a century in digits ("17th century") a Roman numeral ("siglo XVII").
+ * A 12-hour time may use the 24-hour clock ("4:12pm" → 16:12), and a quarter may be spelled out ("Q3").
+ * Chinese, Japanese and Korean count with digits where English says "a" or "each", so before one of
+ * their characters each such word may be a 1 ("a fixed price per round" → 1回). Every source number
+ * accounts for one number of the translation.
  */
 export function sameNumbers(source, text, {sourceLocale} = {}) {
-  const extra = numericTokens(text);
   const english = !!sourceLocale && new Intl.Locale(canonicalLocale(sourceLocale)).language === 'en';
-  const zeroPrices = !english ? 0 : (source.match(/[$€£¥]0(?![.,]?\d)|(?<!\d[.,]?)0 ?[$€£¥]/gu) ?? []).length;
-  let droppedZeros = 0;
-  // Spanish, French and other languages write "the 17th century" as "siglo XVII" or "XVIIe siècle".
-  const romanCenturies = !english ? [] : [...source.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)[\s-]+century\b/giu)].map(match => match[1]);
-  const romans = text.match(/(?<!\p{L})[IVX]+(?=(?:e|ème|º)?(?!\p{L}))/gu) ?? [];
-  for (const token of numericTokens(source)) {
-    const index = extra.indexOf(token);
-    const century = romanCenturies.indexOf(token);
-    if (index >= 0) extra.splice(index, 1);
-    else if (token === '0' && droppedZeros < zeroPrices) droppedZeros++;
-    else if (century >= 0 && romans.includes(roman(Number(token)))) {
-      romanCenturies.splice(century, 1);
-      romans.splice(romans.indexOf(roman(Number(token))), 1);
-    }
-    else return false;
+  const found = tally(numericTokens(text));
+  if (!english) return covers(found, numericTokens(source));
+  const times = [];
+  const rest = source.replace(CLOCK, (match, hour, minute, second, half) => {
+    times.push({hour, parts: [minute, second].filter(Boolean), clock: Number(hour) % 12 + (half.toLowerCase() === 'p' ? 12 : 0)});
+    return ' ; ';
+  });
+  if (!times.length) return matches(rest, text, found, times);
+  // A translation writes all its times one way: 4:12 or 16:12, 9 or 09, 0 or 00, 9 or 9:00.
+  for (let style = 0; style < 32; style++) {
+    if (matches(rest, text, new Map(found), times, {day: !!(style & 1), pad: !!(style & 2), padMidnight: !!(style & 4), addZeros: !!(style & 8), dropZeros: !!(style & 16)})) return true;
   }
-  const words = english ? [...source.matchAll(/\p{L}+/gu)].map(([word]) => word) : [];
-  const numeric = word => !!word && (NUMBER_WORDS.has(word.toLowerCase()) || NUMBER_PARTS.has(word.toLowerCase()));
-  for (const [position, word] of words.entries()) {
-    const lower = word.toLowerCase();
-    // Only a number word standing alone is its value: in "twenty-one", "one hundred and one" or
-    // "one point five", each part is not.
-    if (NUMBER_WORDS.has(lower) && (numeric(words[position - 1]) || numeric(words[position + 1]))) continue;
-    // "a third" and "an eighth" are fractions.
-    if (NUMBER_WORDS.has(lower) && /^an?$/i.test(words[position - 1] ?? '')) continue;
+  return false;
+}
+
+// "4:12pm", "9 a.m.", "1:02:03 pm"; not "$3 pm", "v4pm" or "25pm".
+const CLOCK = /(?<![\p{L}\p{N}.,:$€£¥#+]|[$€£¥#] )(1[0-2]|0?[1-9])(?::([0-5]\d)(?::([0-5]\d))?)?\s?([ap])(?:m\b|\.m\.)/giu;
+
+function tally(values) {
+  const counts = new Map();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return counts;
+}
+function take(counts, value) {
+  if (!counts.get(value)) return false;
+  counts.set(value, counts.get(value) - 1);
+  return true;
+}
+const covers = (found, required) => required.every(token => take(found, token)) && [...found.values()].every(count => !count);
+
+function matches(source, text, found, times, style) {
+  for (const {hour, parts, clock} of times) {
+    const value = String(style.day ? clock : Number(hour));
+    if (!take(found, (value === '0' ? style.padMidnight : style.pad) ? value.padStart(2, '0') : value)) return false;
+    // Only a whole hour may gain or lose its ":00".
+    if (!parts.length && style.addZeros) { if (!take(found, '00')) return false; }
+    else if (!(style.dropZeros && parts.every(part => part === '00')) && !parts.every(part => take(found, part))) return false;
+  }
+  let zeroPrices = (source.match(/[$€£¥]0(?![.,]?\d)|(?<!\d[.,]?)0 ?[$€£¥]/gu) ?? []).length;
+  // Spanish, French and other languages write "the 17th century" as "siglo XVII" or "XVIIe siècle".
+  const centuries = tally([...source.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)[\s-]+century\b/giu)].map(match => match[1]));
+  const romans = tally(text.match(/(?<!\p{L})[IVX]+(?=(?:e|ème|º)?(?!\p{L}))/gu) ?? []);
+  const quarters = tally([...source.matchAll(/\bQ([1-4])\b/gu)].map(match => match[1]));
+  // One the translation keeps as Q3 cannot also excuse a missing 3.
+  for (const [, quarter] of text.matchAll(/(?<![\p{sc=Latin}\p{N}])Q([1-4])(?!\p{N})/gu)) take(quarters, quarter);
+  for (const token of numericTokens(source)) {
+    if (take(found, token)) continue;
+    if (token === '0' && zeroPrices) zeroPrices--;
+    else if (centuries.get(token) && take(romans, roman(Number(token)))) take(centuries, token);
+    else if (!take(quarters, token)) return false;
+  }
+  const words = [...source.matchAll(/\p{L}+/gu)].map(({0: word, index}) => ({word, lower: word.toLowerCase(), index}));
+  // Words of one number touch: "twenty-one", "one hundred and one", "one point five"; not "per round, and zero fees".
+  const touching = (a, b) => words[a] && words[b] && /^[\s\-\u2010\u2011]+$/u.test(source.slice(words[a].index + words[a].word.length, words[b].index));
+  const isNumber = position => NUMBER_WORDS.has(words[position]?.lower) || NUMBER_PARTS.has(words[position]?.lower);
+  const joined = (position, step) => touching(...(step > 0 ? [position, position + 1] : [position - 1, position]))
+    && (isNumber(position + step) || (NUMBER_GLUE.has(words[position + step].lower) && touching(...(step > 0 ? [position + 1, position + 2] : [position - 2, position - 1])) && isNumber(position + 2 * step)));
+  const isArticle = position => /^an?$/.test(words[position]?.lower ?? '');
+  // "one and a half" is not one, and "half an hour" is not one hour.
+  const mixed = position => words[position + 1]?.lower === 'and' && isArticle(position + 2) && isNumber(position + 3) && [0, 1, 2].every(step => touching(position + step, position + step + 1));
+  // Nor are "a few", "a quarter of an hour" and "an hour and a half".
+  const notOne = position => isArticle(position) && (
+    (touching(position - 1, position) && (words[position - 1].lower === 'half' || (words[position - 1].lower === 'of' && isNumber(position - 2))))
+    || (touching(position, position + 1) && QUANTITIES.has(words[position + 1].lower)) || mixed(position + 1));
+  // "Just a second" is a time, "a second follow-up" is number 2.
+  const moment = position => words[position].lower === 'second' && isArticle(position - 1) && (!touching(position, position + 1) || /^(?:after|ago|and|at|before|by|for|from|in|is|later|of|on|or|per|please|to|while|with|without)$/.test(words[position + 1].lower));
+  const counters = {1: 0, 2: 0};
+  for (const [position, {word, lower}] of words.entries()) {
+    if (lower === 'noon') { if (take(found, '12')) take(found, '00'); continue; }
+    if (ONE.has(lower) && !notOne(position) && !(touching(position, position + 1) && isNumber(position + 1))) counters[1]++;
+    if (TWO.has(lower)) counters[2]++;
     const month = MONTHS.indexOf(lower);
     const value = month >= 0 && /^\p{Lu}/u.test(word) ? month + 1 : NUMBER_WORDS.get(lower);
     if (value === undefined) continue;
-    const index = extra.indexOf(String(value));
-    if (index >= 0) extra.splice(index, 1);
+    // Only a number word standing alone is its value; a part of a larger number must not pass as a counter either.
+    if (month < 0 && (joined(position, 1) || joined(position, -1) || mixed(position))) { if (value in counters) counters[value] = -Infinity; continue; }
+    // "a third" and "an eighth" are fractions.
+    if (UNIT_ORDINALS.includes(lower) && value > 2 && isArticle(position - 1)) continue;
+    if (lower === 'second' && notOne(position - 1)) continue;
+    if (moment(position)) { counters[1]++; continue; }
+    take(found, String(value));
   }
-  return extra.length === 0;
+  // What is left must be a counter such as 1つ or 1页, and no more of them than the source has words for.
+  const counted = tally([...asciiDigits(text).matchAll(/(?<![\d.,:])(\d+)(?=\s?[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}])/gu)].map(match => match[1]));
+  return [...found].every(([token, count]) => !count || (count <= (counters[token] ?? 0) && count <= (counted.get(token) ?? 0)));
 }
 
 function sameTokens(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
@@ -148,12 +211,21 @@ function sameTokens(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 // Combining marks belong to their word: Hindi "कागज" (paper) contains no separate word "गज".
 // The kana voicing marks (U+3099, U+309A) are script Inherited, so they are excluded explicitly.
 const WORD = '[[\\p{L}\\p{M}\\p{N}_]--[\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}\\p{sc=Thai}\\p{sc=Lao}\\p{sc=Khmer}\\p{sc=Myanmar}\\p{sc=Tibetan}\\u3099\\u309a]]';
+// Arabic, Hebrew and Korean attach particles to a Latin name (وPDF, MP3의), so only Latin letters, with
+// their accents, and digits extend one.
+const isLatin = character => /[\p{sc=Latin}\p{Nd}]/u.test(character);
 function termPattern(term, flags) {
   const escaped = term.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-  return new RegExp(`(?<!${WORD})${escaped}(?!${WORD})`, flags);
+  const letters = [...term.replace(/\p{M}+/gu, '')];
+  const before = isLatin(letters[0]) ? '[\\p{sc=Latin}\\p{N}_]\\p{M}*' : WORD, after = isLatin(letters.at(-1)) ? '[\\p{sc=Latin}\\p{M}\\p{N}_]' : WORD;
+  return new RegExp(`(?<!${before})${escaped}(?!${after})`, flags);
 }
 export function hasTerm(text, term, {ignoreCase = false} = {}) {
   return termPattern(term, ignoreCase ? 'iv' : 'v').test(text);
+}
+/** Whether a translation uses a required term. An acronym may take a plural s (PDF → PDFs). */
+export function usesTerm(text, replacement) {
+  return hasTerm(text, replacement, {ignoreCase: true}) || (/^\p{Lu}[\p{Lu}\p{N}]+$/u.test(replacement) && hasTerm(text, `${replacement}s`));
 }
 /** Replaces whole-word, case-sensitive occurrences of a term outside placeholders, URLs and markers. */
 export function replaceTerm(text, term, replacement) {
@@ -194,7 +266,7 @@ export function validateTranslation(source, text, {glossary = {}, preserveNumber
   for (const [term, replacement] of Object.entries(glossary)) {
     if (!termApplies(source, term)) continue;
     // A cached label must match the exact correction, including its case. A term in prose may inflect in case.
-    const matches = term.startsWith('=') ? text.trim() === replacement.trim() : hasTerm(text, replacement, {ignoreCase: true});
+    const matches = term.startsWith('=') ? text.trim() === replacement.trim() : usesTerm(text, replacement);
     if (!matches) return `The translation did not preserve the glossary term "${term}".`;
   }
   return null;
