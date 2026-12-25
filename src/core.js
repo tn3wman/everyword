@@ -91,6 +91,7 @@ for (const word of [...UNIT_ORDINALS, ...TENS.map(word => `${word.slice(0, -1)}i
 const NUMBER_GLUE = new Set(['and', 'point', 'dot', 'oh', 'plus', 'times', 'over']);
 // Words for one or two that are not numbers themselves.
 const ONE = new Set(['a', 'an', 'another', 'any', 'each', 'every', 'once', 'per', 'single', 'whole']);
+const QUANTITIES = new Set(['bunch', 'couple', 'few', 'handful', 'lot', 'number']);
 const TWO = new Set(['both', 'either', 'neither', 'pair', 'twice']);
 
 function roman(value) {
@@ -173,11 +174,16 @@ function matches(source, text, found, times, style) {
   const isArticle = position => /^an?$/.test(words[position]?.lower ?? '');
   // "one and a half" is not one, and "half an hour" is not one hour.
   const mixed = position => words[position + 1]?.lower === 'and' && isArticle(position + 2) && isNumber(position + 3) && [0, 1, 2].every(step => touching(position + step, position + step + 1));
-  const halved = position => isArticle(position) && words[position - 1]?.lower === 'half' && touching(position - 1, position);
+  // Nor are "a few", "a quarter of an hour" and "an hour and a half".
+  const notOne = position => isArticle(position) && (
+    (touching(position - 1, position) && (words[position - 1].lower === 'half' || (words[position - 1].lower === 'of' && isNumber(position - 2))))
+    || (touching(position, position + 1) && QUANTITIES.has(words[position + 1].lower)) || mixed(position + 1));
+  // "Just a second" is a time, "a second follow-up" is number 2.
+  const moment = position => words[position].lower === 'second' && isArticle(position - 1) && (!touching(position, position + 1) || /^(?:after|ago|and|before|for|later|or|to|while)$/.test(words[position + 1].lower));
   const counters = {1: 0, 2: 0};
   for (const [position, {word, lower}] of words.entries()) {
     if (lower === 'noon') { if (take(found, '12')) take(found, '00'); continue; }
-    if (ONE.has(lower) && !halved(position) && !(touching(position, position + 1) && isNumber(position + 1))) counters[1]++;
+    if (ONE.has(lower) && !notOne(position) && !(touching(position, position + 1) && isNumber(position + 1))) counters[1]++;
     if (TWO.has(lower)) counters[2]++;
     const month = MONTHS.indexOf(lower);
     const value = month >= 0 && /^\p{Lu}/u.test(word) ? month + 1 : NUMBER_WORDS.get(lower);
@@ -186,6 +192,7 @@ function matches(source, text, found, times, style) {
     if (month < 0 && (joined(position, 1) || joined(position, -1) || mixed(position))) { if (value in counters) counters[value] = -Infinity; continue; }
     // "a third" and "an eighth" are fractions.
     if (UNIT_ORDINALS.includes(lower) && value > 2 && isArticle(position - 1)) continue;
+    if (moment(position)) { counters[1]++; continue; }
     take(found, String(value));
   }
   // What is left must be a counter such as 1つ or 1页, and no more of them than the source has words for.
