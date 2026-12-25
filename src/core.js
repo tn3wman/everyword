@@ -105,65 +105,76 @@ function roman(value) {
  * ten, or their ordinals ("the fifteenth century" → 15世纪). A zero price ("$0") may become a word
  * such as "free", and a century in digits ("17th century") a Roman numeral ("siglo XVII").
  * A 12-hour time may use the 24-hour clock ("4:12pm" → 16:12), and a quarter may be spelled out ("Q3").
- * Chinese, Japanese and Korean count with digits where English uses words, so before one of their
- * characters a spelled-out number may repeat, and "a", "each" or "single" may be 1 ("a one-page sheet" → 1ページ).
+ * Chinese, Japanese and Korean count with digits where English says "a" or "each", so before one of
+ * their characters each such word may be a 1 ("a fixed price per round" → 1回). Every source number
+ * accounts for one number of the translation.
  */
 export function sameNumbers(source, text, {sourceLocale} = {}) {
-  const extra = numericTokens(text);
   const english = !!sourceLocale && new Intl.Locale(canonicalLocale(sourceLocale)).language === 'en';
-  const zeroPrices = !english ? 0 : (source.match(/[$€£¥]0(?![.,]?\d)|(?<!\d[.,]?)0 ?[$€£¥]/gu) ?? []).length;
-  let droppedZeros = 0;
-  // Spanish, French and other languages write "the 17th century" as "siglo XVII" or "XVIIe siècle".
-  const romanCenturies = !english ? [] : [...source.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)[\s-]+century\b/giu)].map(match => match[1]);
-  const romans = text.match(/(?<!\p{L})[IVX]+(?=(?:e|ème|º)?(?!\p{L}))/gu) ?? [];
-  // "4:12pm" or "3 pm" on the 24-hour clock; "12am" is 0.
-  const clock = !english ? [] : [...source.matchAll(/(?<![\d.,])(\d{1,2})(?::(\d{2}))?\s?([ap])\.?m\b/giu)]
-    .map(([, hour, , half]) => [hour, String(Number(hour) % 12 + (half.toLowerCase() === 'p' ? 12 : 0))]).filter(([from, to]) => from !== to);
-  const quarters = !english ? [] : [...source.matchAll(/\bQ([1-4])\b/gu)].map(match => match[1]);
-  for (const token of numericTokens(source)) {
-    let index = extra.indexOf(token);
-    if (index < 0) {
-      const time = clock.findIndex(([from]) => from === token);
-      if (time >= 0) index = extra.findIndex(value => Number(value) === Number(clock[time][1]));
-      if (index >= 0) clock.splice(time, 1);
-    }
-    const century = romanCenturies.indexOf(token);
-    if (index >= 0) extra.splice(index, 1);
-    else if (token === '0' && droppedZeros < zeroPrices) droppedZeros++;
-    else if (quarters.includes(token)) quarters.splice(quarters.indexOf(token), 1);
-    else if (century >= 0 && romans.includes(roman(Number(token)))) {
-      romanCenturies.splice(century, 1);
-      romans.splice(romans.indexOf(roman(Number(token))), 1);
-    }
-    else return false;
+  const found = tally(numericTokens(text));
+  if (!english) return covers(found, numericTokens(source));
+  const times = [];
+  const rest = source.replace(CLOCK, (match, hour, minute, second, half) => {
+    times.push({hour, parts: [minute, second].filter(Boolean), clock: Number(hour) % 12 + (half.toLowerCase() === 'p' ? 12 : 0)});
+    return ' ; ';
+  });
+  // A translation uses one clock throughout.
+  return matches(rest, text, new Map(found), times, false) || (times.length > 0 && matches(rest, text, new Map(found), times, true));
+}
+
+// "4:12pm", "9 a.m.", "1:02:03 pm"; not "$3 pm", "v4pm" or "25pm".
+const CLOCK = /(?<![\p{L}\p{N}.,:$€£¥#+-]|[$€£¥#] )(1[0-2]|0?[1-9])(?::([0-5]\d)(?::([0-5]\d))?)?\s?([ap])(?:m\b|\.m\.)/giu;
+
+function tally(values) {
+  const counts = new Map();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return counts;
+}
+function take(counts, value) {
+  if (!counts.get(value)) return false;
+  counts.set(value, counts.get(value) - 1);
+  return true;
+}
+const covers = (found, required) => required.every(token => take(found, token)) && [...found.values()].every(count => !count);
+
+function matches(source, text, found, times, twentyFour) {
+  for (const {hour, parts, clock} of times) {
+    if (!(twentyFour ? take(found, String(clock).padStart(2, '0')) || take(found, String(clock)) : take(found, hour) || take(found, String(Number(hour))))) return false;
+    // A whole hour may gain or lose its ":00".
+    for (const part of parts) if (!take(found, part) && part !== '00') return false;
+    if (!parts.length) take(found, '00');
   }
-  const words = english ? [...source.matchAll(/\p{L}+/gu)].map(([word]) => word) : [];
+  let zeroPrices = (source.match(/[$€£¥]0(?![.,]?\d)|(?<!\d[.,]?)0 ?[$€£¥]/gu) ?? []).length;
+  // Spanish, French and other languages write "the 17th century" as "siglo XVII" or "XVIIe siècle".
+  const centuries = tally([...source.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)[\s-]+century\b/giu)].map(match => match[1]));
+  const romans = tally(text.match(/(?<!\p{L})[IVX]+(?=(?:e|ème|º)?(?!\p{L}))/gu) ?? []);
+  const quarters = tally([...source.matchAll(/\bQ([1-4])\b/gu)].map(match => match[1]));
+  for (const token of numericTokens(source)) {
+    if (take(found, token)) continue;
+    if (token === '0' && zeroPrices) zeroPrices--;
+    else if (centuries.get(token) && take(romans, roman(Number(token)))) take(centuries, token);
+    else if (!take(quarters, token)) return false;
+  }
+  const words = [...source.matchAll(/\p{L}+/gu)].map(([word]) => word);
   const numeric = word => !!word && (NUMBER_WORDS.has(word.toLowerCase()) || NUMBER_PARTS.has(word.toLowerCase()));
+  let counters = {1: 0, 2: 0};
   for (const [position, word] of words.entries()) {
-    const lower = word.toLowerCase();
+    const lower = word.toLowerCase(), previous = words[position - 1] ?? '', next = words[position + 1];
+    if (lower === 'noon') { if (take(found, '12')) take(found, '00'); continue; }
+    if (ONE.has(lower) && !numeric(next)) counters[1]++;
+    if (TWO.has(lower)) counters[2]++;
     // Only a number word standing alone is its value: in "twenty-one", "one hundred and one" or
     // "one point five", each part is not.
-    if (NUMBER_WORDS.has(lower) && (numeric(words[position - 1]) || numeric(words[position + 1]))) continue;
+    if (NUMBER_WORDS.has(lower) && (numeric(previous) || numeric(next))) { counters = {1: -Infinity, 2: -Infinity}; continue; }
     // "a third" and "an eighth" are fractions.
-    if (NUMBER_WORDS.has(lower) && /^an?$/i.test(words[position - 1] ?? '')) continue;
+    if (UNIT_ORDINALS.includes(lower) && lower !== 'first' && lower !== 'second' && /^an?$/i.test(previous)) continue;
     const month = MONTHS.indexOf(lower);
     const value = month >= 0 && /^\p{Lu}/u.test(word) ? month + 1 : NUMBER_WORDS.get(lower);
-    if (value === undefined) continue;
-    const index = extra.indexOf(String(value));
-    if (index >= 0) extra.splice(index, 1);
+    if (value !== undefined) take(found, String(value));
   }
-  if (!english || !extra.length) return extra.length === 0;
-  if (/\bnoon\b/iu.test(source) && extra.includes('12')) extra.splice(extra.indexOf('12'), 1);
-  // What is left must be a counter such as 1つ, 4回 or 1页 for a number the source has in words.
-  const counted = [...asciiDigits(text).matchAll(/(?<![\d.,:])(\d+)(?=\s?[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}])/gu)].map(match => match[1]);
-  const spelled = new Set(words.map(word => word.toLowerCase()).filter((word, position) => NUMBER_WORDS.has(word) && !numeric(words[position - 1]) && !numeric(words[position + 1])).map(word => String(NUMBER_WORDS.get(word))));
-  if (words.some(word => ONE.has(word.toLowerCase()))) spelled.add('1');
-  if (words.some(word => TWO.has(word.toLowerCase()))) spelled.add('2');
-  return extra.every(token => {
-    const index = spelled.has(token) ? counted.indexOf(token) : -1;
-    if (index >= 0) counted.splice(index, 1);
-    return index >= 0;
-  });
+  // What is left must be a counter such as 1つ or 1页, and no more of them than the source has words for.
+  const counted = tally([...asciiDigits(text).matchAll(/(?<![\d.,:])(\d+)(?=\s?[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}])/gu)].map(match => match[1]));
+  return [...found].every(([token, count]) => !count || (count <= (counters[token] ?? 0) && count <= (counted.get(token) ?? 0)));
 }
 
 function sameTokens(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
@@ -176,12 +187,14 @@ function sameTokens(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 // Combining marks belong to their word: Hindi "कागज" (paper) contains no separate word "गज".
 // The kana voicing marks (U+3099, U+309A) are script Inherited, so they are excluded explicitly.
 const WORD = '[[\\p{L}\\p{M}\\p{N}_]--[\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}\\p{sc=Thai}\\p{sc=Lao}\\p{sc=Khmer}\\p{sc=Myanmar}\\p{sc=Tibetan}\\u3099\\u309a]]';
-// Arabic, Hebrew and Korean attach particles to a Latin name (وPDF, PDF의), so only Latin letters extend one.
-const LATIN_WORD = '[\\p{sc=Latin}\\p{N}_]';
-const edge = character => /\p{sc=Latin}/u.test(character) ? LATIN_WORD : WORD;
+// Arabic, Hebrew and Korean attach particles to a Latin name (وPDF, MP3의), so only Latin letters, with
+// their accents, and digits extend one.
+const isLatin = character => /[\p{sc=Latin}\p{Nd}]/u.test(character);
 function termPattern(term, flags) {
   const escaped = term.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-  return new RegExp(`(?<!${edge([...term][0])})${escaped}(?!${edge([...term].at(-1))})`, flags);
+  const letters = [...term.replace(/\p{M}+/gu, '')];
+  const before = isLatin(letters[0]) ? '[\\p{sc=Latin}\\p{N}_]\\p{M}*' : WORD, after = isLatin(letters.at(-1)) ? '[\\p{sc=Latin}\\p{M}\\p{N}_]' : WORD;
+  return new RegExp(`(?<!${before})${escaped}(?!${after})`, flags);
 }
 export function hasTerm(text, term, {ignoreCase = false} = {}) {
   return termPattern(term, ignoreCase ? 'iv' : 'v').test(text);
