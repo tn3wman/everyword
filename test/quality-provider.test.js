@@ -296,6 +296,17 @@ test('rejects a translation that copies background context the source lacks', as
   assert.equal(calls, 3);
 });
 
+test('a translated word that only begins with a context word is not a copy of the context', async () => {
+  let calls = 0;
+  const provider = qualityProvider({baseURL: 'http://127.0.0.1:8080/v1', fetch: async () => {
+    calls++;
+    return response('Carta de aumento de tarifas a clientes');
+  }});
+  const [result] = await provider.translate(request([{id: 'a', source: 'Rate increase letter to clients', context: 'A review is work sent to a client for approval.'}]));
+  assert.equal(result.text, 'Carta de aumento de tarifas a clientes');
+  assert.equal(calls, 1);
+});
+
 test('retries a translation whose rich-text markers are out of order', async () => {
   const replies = ['Lee </0>los términos<0>', 'Lee <0>los términos</0>'];
   const provider = qualityProvider({baseURL: 'http://127.0.0.1:8080/v1', fetch: async () => response(replies.shift())});

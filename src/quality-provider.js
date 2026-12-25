@@ -188,13 +188,13 @@ function matchFinalStop(source, text) {
 }
 
 // Background context is for disambiguation; two of its consecutive words that the source lacks
-// must not appear in the translation.
+// must not appear in the translation. Whole words only: Spanish "a clientes" is not "a client".
 function contextEcho(chunk, text) {
   if (!humanContext(chunk.context)) return false;
   const words = chunk.context.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? [];
   for (let index = 1; index < words.length; index++) {
     const pair = `${words[index - 1]} ${words[index]}`;
-    if (!chunk.source.includes(pair) && text.includes(pair)) return true;
+    if (!chunk.source.includes(pair) && hasTerm(text, pair)) return true;
   }
   return false;
 }
