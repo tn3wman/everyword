@@ -326,6 +326,7 @@ test('counters, clock times and quarters written the way a language writes them 
     ['Wait one and a half hours.', 'Warte 1 Stunde.'], ['Two and a half days', '2日'], ['One and a half million users', '1 Nutzer'],
     ['Wait a few minutes.', '1分待ってください。'], ['Takes a couple of minutes.', '1分かかります。'], ['Wait an hour and a half.', '1時間待つ。'],
     ['Wait half of an hour.', '1時間待つ。'], ['Takes a quarter of an hour.', '1時間かかります。'],
+    ['Wait half a second.', '1秒待つ。'], ['Takes a quarter of a second.', '1秒かかります。'], ['Under a second on mobile.', 'Unter 2 Sekunden auf Mobilgeräten.'],
     ['Wait a second.', 'Warte 2 Sekunden.'], ['Just a second.', '2秒待ってください。'],
     ['Wait half an hour.', '1時間待つ。'], ['Takes half a minute', '1分かかります'],
     ['the Q3 report, version 3', 'der Q3-Bericht'], ['Q2 launch with 2 tiers', 'Q2-Start mit Tarifen'],

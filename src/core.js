@@ -179,7 +179,7 @@ function matches(source, text, found, times, style) {
     (touching(position - 1, position) && (words[position - 1].lower === 'half' || (words[position - 1].lower === 'of' && isNumber(position - 2))))
     || (touching(position, position + 1) && QUANTITIES.has(words[position + 1].lower)) || mixed(position + 1));
   // "Just a second" is a time, "a second follow-up" is number 2.
-  const moment = position => words[position].lower === 'second' && isArticle(position - 1) && (!touching(position, position + 1) || /^(?:after|ago|and|before|for|later|or|to|while)$/.test(words[position + 1].lower));
+  const moment = position => words[position].lower === 'second' && isArticle(position - 1) && (!touching(position, position + 1) || /^(?:after|ago|and|at|before|by|for|from|in|is|later|of|on|or|per|please|to|while|with|without)$/.test(words[position + 1].lower));
   const counters = {1: 0, 2: 0};
   for (const [position, {word, lower}] of words.entries()) {
     if (lower === 'noon') { if (take(found, '12')) take(found, '00'); continue; }
@@ -192,6 +192,7 @@ function matches(source, text, found, times, style) {
     if (month < 0 && (joined(position, 1) || joined(position, -1) || mixed(position))) { if (value in counters) counters[value] = -Infinity; continue; }
     // "a third" and "an eighth" are fractions.
     if (UNIT_ORDINALS.includes(lower) && value > 2 && isArticle(position - 1)) continue;
+    if (lower === 'second' && notOne(position - 1)) continue;
     if (moment(position)) { counters[1]++; continue; }
     take(found, String(value));
   }
