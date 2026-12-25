@@ -302,6 +302,14 @@ test('counters, clock times and quarters written the way a language writes them 
     ['Free ($0) until 12am', 'Kostenlos bis 0 Uhr'], ['Open from 04am to 04pm', 'Geöffnet von 04 Uhr bis 16 Uhr'],
     ['Approve by 2 pm', 'Bis 14:00 Uhr freigeben'], ['Approve by 2:00pm', 'Bis 14 Uhr freigeben'],
     ['Noon Monday and noon Tuesday', 'Montag 12 Uhr und Dienstag 12:00 Uhr'],
+    ['Closes at 12:00am', 'Schließt um 0:00 Uhr'], ['Open until 12am', '0:00まで営業'], ['Open 9:00am to 12:00am', '9:00〜0:00'],
+    ['Approve by 2 pm, reset at 00:30', 'Bis 2 pm freigeben, Reset um 00:30'],
+    ['2026-09-15, 9:00am to 5:00pm', '15/09/2026, 9:00 – 17:00'], ['09/15, 9am to 5pm', '15/09, 9 – 17 h'],
+    ['Approve by 4:12pm', '오후 04:12까지 승인'], ['Open 9:00am to 6:00pm', '오전 09:00 ~ 오후 06:00'],
+    ['Open 9am-5pm', 'Geöffnet 9-17 Uhr'], ['Office hours: 9 a.m.-5 p.m.', 'Öffnungszeiten: 9:00-17:00 Uhr'],
+    ['A fixed price per round, and zero hidden fees.', '修正1回ごとの固定料金で、隠れた費用は一切ありません。'],
+    ['First and foremost, a single workspace.', '何よりもまず、1つのワークスペース。'],
+    ['A fixed price per round. Over five thousand teams use it.', '1回ごとの固定料金。数千のチームが利用しています。'],
     ['A five-minute call', 'Ein 5-minütiger Anruf'], ['A second follow-up', '2回目のフォローアップ'],
   ]) assert.equal(same(source, text), true, text);
   for (const [source, text] of [
@@ -314,7 +322,7 @@ test('counters, clock times and quarters written the way a language writes them 
     ['twenty-one pages, each with a note', '20ページ、それぞれにメモ付き'],
     ['twenty-one pages, each with a note', '1ページ、それぞれにメモ付き'],
     ['1:02:03 pm', '1:14:03'], ['Costs $3 pm', 'Kostet 15 €'], ['If I pay $12 am I covered?', 'Wenn ich 0 € zahle?'],
-    ['25pm wavelength', '13pm Wellenlänge'], ['v4pm build', 'v16 Build'], ['Lunch at 12pm', 'Mittag um 0 Uhr'],
+    ['1:00:30 pm', '13:30'], ['12:00:45 am', '00:45'], ['25pm wavelength', '13pm Wellenlänge'], ['v4pm build', 'v16 Build'], ['Lunch at 12pm', 'Mittag um 0 Uhr'],
     ['Add a third layer.', '3層を追加する'], ['An eighth of a teaspoon', '小さじ8杯'],
     ['A hundred peaks above 8,000 meters', '海拔8,000米以上的1座山峰'], ['A half hour', '1時間'],
     ['Judge one version at a time, at round four.', '4回目では、4バージョンずつ判断します。'],
