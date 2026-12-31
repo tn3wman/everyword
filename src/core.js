@@ -223,9 +223,15 @@ function termPattern(term, flags) {
 export function hasTerm(text, term, {ignoreCase = false} = {}) {
   return termPattern(term, ignoreCase ? 'iv' : 'v').test(text);
 }
-/** Whether a translation uses a required term. An acronym may take a plural s (PDF → PDFs). */
-export function usesTerm(text, replacement) {
-  return hasTerm(text, replacement, {ignoreCase: true}) || (/^\p{Lu}[\p{Lu}\p{N}]+$/u.test(replacement) && hasTerm(text, `${replacement}s`));
+/**
+ * Whether a translation uses the replacement a source term requires. An acronym may take a plural s
+ * (PDF → PDFs), and a name that is possessive in the source a genitive s (Ubuntu’s → Ubuntus).
+ */
+export function usesTerm(text, replacement, source, term) {
+  if (hasTerm(text, replacement, {ignoreCase: true})) return true;
+  const takesS = /^\p{Lu}[\p{Lu}\p{N}]+$/u.test(replacement)
+    || (/^\p{Lu}/u.test(replacement) && ['’s', "'s"].some(possessive => hasTerm(source, term + possessive)));
+  return takesS && hasTerm(text, `${replacement}s`);
 }
 /** Replaces whole-word, case-sensitive occurrences of a term outside placeholders, URLs and markers. */
 export function replaceTerm(text, term, replacement) {
@@ -266,7 +272,7 @@ export function validateTranslation(source, text, {glossary = {}, preserveNumber
   for (const [term, replacement] of Object.entries(glossary)) {
     if (!termApplies(source, term)) continue;
     // A cached label must match the exact correction, including its case. A term in prose may inflect in case.
-    const matches = term.startsWith('=') ? text.trim() === replacement.trim() : usesTerm(text, replacement);
+    const matches = term.startsWith('=') ? text.trim() === replacement.trim() : usesTerm(text, replacement, source, term);
     if (!matches) return `The translation did not preserve the glossary term "${term}".`;
   }
   return null;

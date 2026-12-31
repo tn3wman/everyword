@@ -354,3 +354,13 @@ test('the number check stays fast on long counted text', () => {
   sameNumbers('A note, both items. '.repeat(1000), '2個'.repeat(40000) + '1個'.repeat(40000), {sourceLocale: 'en'});
   assert.ok(performance.now() - started < 1000);
 });
+
+test('a name that is possessive in the source may take a genitive s',()=>{
+  const glossary={Ubuntu:'Ubuntu',Ridgeline:'Kammlinie',Go:'los'};
+  assert.equal(validateTranslation('Ubuntu’s own remote desktop','Ubuntus eigener Remote Desktop',{glossary}),null);
+  assert.equal(validateTranslation('Ridgeline’s settings','Kammlinies Einstellungen',{glossary}),null);
+  assert.ok(validateTranslation('Ubuntu’s own remote desktop','Ubuntustudio',{glossary}));
+  assert.ok(validateTranslation('Ubuntu’s own remote desktop','Der eigene Remote Desktop',{glossary}));
+  assert.ok(validateTranslation('Install Ubuntu','Ubuntus installieren',{glossary}));
+  assert.ok(validateTranslation('Go’s menu','Menü von loss',{glossary}));
+});
