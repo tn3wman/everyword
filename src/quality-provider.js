@@ -249,7 +249,7 @@ function parseTranslation(payload, chunk, glossary = {}, sourceLocale) {
   // The model often leaves a product name in English (<1>Ridgeline</1>); put the required term in
   // its place, outside URLs and placeholders, before the checks below see the result.
   for (const [term, replacement] of Object.entries(glossary)) {
-    if (!usesTerm(text, replacement) && hasTerm(text, term)) text = replaceTerm(text, term, replacement);
+    if (!usesTerm(text, replacement, chunk.source, term) && hasTerm(text, term)) text = replaceTerm(text, term, replacement);
   }
   return checkTranslation(chunk, text, glossary, sourceLocale);
 }
@@ -271,7 +271,7 @@ function checkTranslation(chunk, text, glossary, sourceLocale) {
     throw preservationError('The local quality model changed a numeric value.');
   }
   for (const [term, replacement] of Object.entries(glossary)) {
-    if (!usesTerm(text, replacement)) throw preservationError(`The local quality model did not use the required translation of "${term}".`);
+    if (!usesTerm(text, replacement, chunk.source, term)) throw preservationError(`The local quality model did not use the required translation of "${term}".`);
   }
   // Checked last, so a translation with only these faults is otherwise valid; the attempt with the
   // fewest is kept when no retry avoids them. A field can read the same in both languages ([date] in French).

@@ -354,3 +354,26 @@ test('the number check stays fast on long counted text', () => {
   sameNumbers('A note, both items. '.repeat(1000), '2個'.repeat(40000) + '1個'.repeat(40000), {sourceLocale: 'en'});
   assert.ok(performance.now() - started < 1000);
 });
+
+test('only an unchanged name that is possessive in the source may take a genitive s',()=>{
+  const glossary={Ubuntu:'Ubuntu',Naïveté:'Naïveté',Ridgeline:'Хребет',Harbor:'Hafen',company:'Firma',go:'go',Убунту:'Убунту','Союз-2':'Союз-2','Союз TV':'Союз TV','Windows 11':'Windows 11','Civilization Ⅵ':'Civilization Ⅵ','Quick Assist':'Quick Assist','Cafe\u0301':'Cafe\u0301'};
+  for(const [source,text,valid] of [
+    ['Ubuntu’s own remote desktop','Ubuntus eigener Remote Desktop',true],
+    ["Ubuntu's own remote desktop",'Ubuntus eigener Remote Desktop',true],
+    ['Naïveté’s settings','Naïvetés Einstellungen',true],
+    ['Quick Assist’s window','Quick Assists Fenster',true],
+    ['Cafe\u0301’s settings','Cafe\u0301s Einstellungen',true],
+    ['Ubuntu’s own remote desktop','Ubuntustudio',false],
+    ['Ubuntu’s own remote desktop','Der eigene Remote Desktop',false],
+    ['Install Ubuntu','Ubuntus installieren',false],
+    ['Ridgeline’s settings','Настройки Хребетs',false],
+    ['Harbor’s settings','Hafens Einstellungen',false],
+    ['The company’s name','Name der Firmas',false],
+    ['The go’s menu','Menü des gos',false],
+    ['Убунту’s settings','Убунтуs Einstellungen',false],
+    ['Союз-2’s launch','Союз-2s Start',false],
+    ['Союз TV’s launch','Союз TVs Start',false],
+    ['Windows 11’s settings','Windows 11s Einstellungen',false],
+    ['Civilization Ⅵ’s settings','Civilization Ⅵs Einstellungen',false],
+  ]) assert.equal(validateTranslation(source,text,{glossary})===null,valid,`${source} → ${text}`);
+});

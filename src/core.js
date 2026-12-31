@@ -223,9 +223,18 @@ function termPattern(term, flags) {
 export function hasTerm(text, term, {ignoreCase = false} = {}) {
   return termPattern(term, ignoreCase ? 'iv' : 'v').test(text);
 }
-/** Whether a translation uses a required term. An acronym may take a plural s (PDF → PDFs). */
-export function usesTerm(text, replacement) {
-  return hasTerm(text, replacement, {ignoreCase: true}) || (/^\p{Lu}[\p{Lu}\p{N}]+$/u.test(replacement) && hasTerm(text, `${replacement}s`));
+// Capitalized, with no letter of another script, and ending in a letter: "Windows 11" takes no s.
+const LATIN_NAME = /^(?=\p{Lu})[\p{sc=Latin}\p{M}\p{N}\p{P}\p{S}\p{Zs}]*(?=\p{L})\p{sc=Latin}\p{M}*$/u;
+/**
+ * Whether a translation uses the replacement a source term requires. An acronym may take a plural s
+ * (PDF → PDFs), and a Latin name the glossary keeps unchanged a genitive s where the source has the
+ * possessive (Ubuntu’s → Ubuntus).
+ */
+export function usesTerm(text, replacement, source, term) {
+  if (hasTerm(text, replacement, {ignoreCase: true})) return true;
+  const takesS = /^\p{Lu}[\p{Lu}\p{N}]+$/u.test(replacement)
+    || (replacement === term && LATIN_NAME.test(term) && ['’s', "'s"].some(possessive => hasTerm(source, term + possessive)));
+  return takesS && hasTerm(text, `${replacement}s`);
 }
 /** Replaces whole-word, case-sensitive occurrences of a term outside placeholders, URLs and markers. */
 export function replaceTerm(text, term, replacement) {
@@ -266,7 +275,7 @@ export function validateTranslation(source, text, {glossary = {}, preserveNumber
   for (const [term, replacement] of Object.entries(glossary)) {
     if (!termApplies(source, term)) continue;
     // A cached label must match the exact correction, including its case. A term in prose may inflect in case.
-    const matches = term.startsWith('=') ? text.trim() === replacement.trim() : usesTerm(text, replacement);
+    const matches = term.startsWith('=') ? text.trim() === replacement.trim() : usesTerm(text, replacement, source, term);
     if (!matches) return `The translation did not preserve the glossary term "${term}".`;
   }
   return null;
