@@ -225,12 +225,13 @@ export function hasTerm(text, term, {ignoreCase = false} = {}) {
 }
 /**
  * Whether a translation uses the replacement a source term requires. An acronym may take a plural s
- * (PDF → PDFs), and a name that is possessive in the source a genitive s (Ubuntu’s → Ubuntus).
+ * (PDF → PDFs), and a Latin name the glossary keeps unchanged a genitive s where the source has the
+ * possessive (Ubuntu’s → Ubuntus).
  */
 export function usesTerm(text, replacement, source, term) {
   if (hasTerm(text, replacement, {ignoreCase: true})) return true;
   const takesS = /^\p{Lu}[\p{Lu}\p{N}]+$/u.test(replacement)
-    || (/^\p{Lu}/u.test(replacement) && ['’s', "'s"].some(possessive => hasTerm(source, term + possessive)));
+    || (replacement === term && /^\p{Lu}/u.test(term) && isLatin(term.at(-1)) && ['’s', "'s"].some(possessive => hasTerm(source, term + possessive)));
   return takesS && hasTerm(text, `${replacement}s`);
 }
 /** Replaces whole-word, case-sensitive occurrences of a term outside placeholders, URLs and markers. */

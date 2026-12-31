@@ -355,12 +355,19 @@ test('the number check stays fast on long counted text', () => {
   assert.ok(performance.now() - started < 1000);
 });
 
-test('a name that is possessive in the source may take a genitive s',()=>{
-  const glossary={Ubuntu:'Ubuntu',Ridgeline:'Kammlinie',Go:'los'};
-  assert.equal(validateTranslation('Ubuntu’s own remote desktop','Ubuntus eigener Remote Desktop',{glossary}),null);
-  assert.equal(validateTranslation('Ridgeline’s settings','Kammlinies Einstellungen',{glossary}),null);
-  assert.ok(validateTranslation('Ubuntu’s own remote desktop','Ubuntustudio',{glossary}));
-  assert.ok(validateTranslation('Ubuntu’s own remote desktop','Der eigene Remote Desktop',{glossary}));
-  assert.ok(validateTranslation('Install Ubuntu','Ubuntus installieren',{glossary}));
-  assert.ok(validateTranslation('Go’s menu','Menü von loss',{glossary}));
+test('only an unchanged name that is possessive in the source may take a genitive s',()=>{
+  const glossary={Ubuntu:'Ubuntu',Naïveté:'Naïveté',Ridgeline:'Хребет',Harbor:'Hafen',company:'Firma',go:'go',Убунту:'Убунту'};
+  for(const [source,text,valid] of [
+    ['Ubuntu’s own remote desktop','Ubuntus eigener Remote Desktop',true],
+    ["Ubuntu's own remote desktop",'Ubuntus eigener Remote Desktop',true],
+    ['Naïveté’s settings','Naïvetés Einstellungen',true],
+    ['Ubuntu’s own remote desktop','Ubuntustudio',false],
+    ['Ubuntu’s own remote desktop','Der eigene Remote Desktop',false],
+    ['Install Ubuntu','Ubuntus installieren',false],
+    ['Ridgeline’s settings','Настройки Хребетs',false],
+    ['Harbor’s settings','Hafens Einstellungen',false],
+    ['The company’s name','Name der Firmas',false],
+    ['The go’s menu','Menü des gos',false],
+    ['Убунту’s settings','Убунтуs Einstellungen',false],
+  ]) assert.equal(validateTranslation(source,text,{glossary})===null,valid,`${source} → ${text}`);
 });
