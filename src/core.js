@@ -224,7 +224,7 @@ export function hasTerm(text, term, {ignoreCase = false} = {}) {
   return termPattern(term, ignoreCase ? 'iv' : 'v').test(text);
 }
 // Capitalized, with no letter of another script, and ending in a letter: "Windows 11" takes no s.
-const LATIN_NAME = /^(?=\p{Lu})[\p{sc=Latin}\p{M}\p{N}\p{P}\p{S}\p{Zs}]*\p{sc=Latin}\p{M}*$/u;
+const LATIN_NAME = /^(?=\p{Lu})[\p{sc=Latin}\p{M}\p{N}\p{P}\p{S}\p{Zs}]*(?=\p{L})\p{sc=Latin}\p{M}*$/u;
 /**
  * Whether a translation uses the replacement a source term requires. An acronym may take a plural s
  * (PDF → PDFs), and a Latin name the glossary keeps unchanged a genitive s where the source has the
