@@ -223,6 +223,8 @@ function termPattern(term, flags) {
 export function hasTerm(text, term, {ignoreCase = false} = {}) {
   return termPattern(term, ignoreCase ? 'iv' : 'v').test(text);
 }
+// Capitalized, with no letter of another script, and ending in a letter: "Windows 11" takes no s.
+const LATIN_NAME = /^(?=\p{Lu})[\p{sc=Latin}\p{M}\p{N}\p{P}\p{S}\p{Zs}]*\p{sc=Latin}\p{M}*$/u;
 /**
  * Whether a translation uses the replacement a source term requires. An acronym may take a plural s
  * (PDF → PDFs), and a Latin name the glossary keeps unchanged a genitive s where the source has the
@@ -231,7 +233,7 @@ export function hasTerm(text, term, {ignoreCase = false} = {}) {
 export function usesTerm(text, replacement, source, term) {
   if (hasTerm(text, replacement, {ignoreCase: true})) return true;
   const takesS = /^\p{Lu}[\p{Lu}\p{N}]+$/u.test(replacement)
-    || (replacement === term && /^\p{Lu}/u.test(term) && isLatin(term.at(-1)) && ['’s', "'s"].some(possessive => hasTerm(source, term + possessive)));
+    || (replacement === term && LATIN_NAME.test(term) && ['’s', "'s"].some(possessive => hasTerm(source, term + possessive)));
   return takesS && hasTerm(text, `${replacement}s`);
 }
 /** Replaces whole-word, case-sensitive occurrences of a term outside placeholders, URLs and markers. */
